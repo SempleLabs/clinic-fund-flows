@@ -13,6 +13,11 @@ from .money import from_cents
 from .periods import days_in
 
 
+def staff(cfg: AppConfig) -> tuple[User, User, User]:
+    """Who does what in the scripted runs: preparer, approver, reconciler."""
+    return cfg.user("dlee"), cfg.user("mreyes"), cfg.user("spatel")
+
+
 def has_run(conn, day: date) -> bool:
     return one(conn, "SELECT 1 FROM daily_runs WHERE day = ?", (day.isoformat(),)) is not None
 

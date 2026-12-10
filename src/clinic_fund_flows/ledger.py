@@ -3,9 +3,10 @@
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
+from pathlib import Path
 
 from .config import AppConfig, User
-from .db import add_bank_line, one, transaction
+from .db import add_bank_line, connect, create_schema, one, transaction
 from .errors import (
     ClosedPeriodError,
     RoleError,
@@ -15,7 +16,7 @@ from .errors import (
 )
 from .loans import total_balance
 from .money import Money, from_cents, to_cents
-from .periods import month_of
+from .periods import month_of, month_start
 
 CASH = "1000"
 INTERCOMPANY = "1300"
@@ -152,3 +153,14 @@ def post_opening_balances(conn, cfg: AppConfig, period_start: date) -> None:
             cash = entity.bank_account.opening_balance
             if cash:
                 add_bank_line(conn, entity.bank_account.id, period_start, to_cents(cash), "Opening balance", "OPENING")
+
+
+def create_books(path: str | Path, cfg: AppConfig, month: str):
+    """A fresh database with opening balances. Replaces any file already at the path."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.unlink(missing_ok=True)
+    conn = connect(path)
+    create_schema(conn, cfg)
+    post_opening_balances(conn, cfg, month_start(month))
+    return conn

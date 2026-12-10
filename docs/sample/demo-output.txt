@@ -1,0 +1,31 @@
+[1/9] Config      3 clinics (FL, TX, TX) · 7 entities · 7 bank accounts · 4 users
+[2/9] Generate    March 2026, seed 42 · 3 exceptions injected on purpose
+[3/9] Daily runs  31 days · 66 transfers prepared (dlee) · 65 approved (mreyes) and executed
+                  217 bank reconciliations by spatel · 183 tied · 34 carrying 2 open items forward
+[4/9] Controls    REFUSED  dlee approving their own transfer                          SelfApprovalError
+                  REFUSED  executing a transfer before approval                       NotApprovedError
+                  REFUSED  mreyes reconciling ba-tx-dallas-fe, even if given the role SegregationOfDutiesError
+[5/9] Month-end   flat fees, true-ups and reserve adjustments posted for 3 clinics
+[6/9] Close       2026-03, attempt 1
+      ID   Check                                  Result  Detail
+      C01  Ledgers balanced                       PASS    7 entities
+      C02  Intercompany mirrors                   PASS    11 pairs net to 0.00
+      C03  Transfers dual-approved                PASS    65 of 65
+      C04  No open transfer requests              FAIL    1 pending: tx-austin-fe to franchisor, 2026-03-27
+      C05  Daily recs complete and independent    PASS    217 of 217
+      C06  Bank recs tied                         FAIL    2 open: ba-fl-miami-pc amount_mismatch 45.00, ba-tx-austin-fe bank_only (35.00)
+      C07  Fees agree to agreement terms          PASS    18 fees recomputed from revenue
+      C08  Reserves at required level             PASS    3 clinics
+      C09  Loan balances tie to schedule          PASS    2 loans
+      C10  Settlements on schedule                FAIL    12 accruals past due: tx-austin brand_fund, tx-austin royalty
+      CLOSE BLOCKED: 3 of 10 checks failed
+[7/9] Resolve     1 pending transfer approved by mreyes and executed
+                  fl-miami-pc: Dr 1000 / Cr 6210 45.00, prepared by akim, approved by mreyes
+                  tx-austin-fe: Dr 6330 / Cr 1000 35.00, prepared by akim, approved by mreyes
+                  3 affected accounts re-reconciled by spatel
+[8/9] Close       2026-03, attempt 2
+      C01-C10  PASS    10 of 10
+      PERIOD 2026-03 CLOSED
+[9/9] Outputs     6 statement files (Markdown and PDF) in out/statements/2026-03/
+                  settlement 2026-04-05: 6 transfers · all intercompany balances 0.00
+                  AI narrative skipped (set ANTHROPIC_API_KEY and CLINIC_FF_MODEL to enable)

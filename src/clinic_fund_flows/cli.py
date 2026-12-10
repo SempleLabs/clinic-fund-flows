@@ -7,8 +7,10 @@ from decimal import Decimal
 from pathlib import Path
 
 from . import close, daily, db, intercompany, ledger, transfers
+from .ai_explainer import explain
 from .bankrec import open_exceptions, reconcile
-from .config import AppConfig, ConfigError, load_config
+from .config import ConfigError, load_config
+from .demo import run_demo
 from .errors import CloseBlockedError, ControlError
 from .generator import generate
 from .loans import schedule
@@ -22,17 +24,6 @@ class UsageError(Exception):
     """The command needs an earlier step, or an argument does not fit."""
 
 
-def create_database(cfg: AppConfig, path: str | Path, month: str):
-    """A fresh database with opening balances. Replaces any file already at the path."""
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.unlink(missing_ok=True)
-    conn = db.connect(path)
-    db.create_schema(conn, cfg)
-    ledger.post_opening_balances(conn, cfg, month_start(month))
-    return conn
-
-
 def open_database(args):
     if not Path(args.db).is_file():
         raise UsageError(f"no database at {args.db}; run `python -m clinic_fund_flows init` first")
@@ -40,7 +31,7 @@ def open_database(args):
 
 
 def cmd_init(args, cfg) -> int:
-    create_database(cfg, args.db, args.month or cfg.simulation.month)
+    ledger.create_books(args.db, cfg, args.month or cfg.simulation.month)
     print(f"Created {args.db} with opening balances for {len(cfg.entities)} entities, {args.month or cfg.simulation.month}")
     return 0
 
@@ -51,7 +42,7 @@ def cmd_generate(args, cfg) -> int:
     if Path(args.db).is_file():
         conn = open_database(args)
     else:
-        conn = create_database(cfg, args.db, month)
+        conn = ledger.create_books(args.db, cfg, month)
         print(f"Created {args.db} with opening balances")
     generate(conn, cfg, month, seed)
     print(f"Generated {month} with seed {seed}")
@@ -66,17 +57,12 @@ def cmd_generate(args, cfg) -> int:
     return 0
 
 
-def staff(cfg: AppConfig):
-    """Who does what in the simulated runs: preparer, approver, reconciler."""
-    return cfg.user("dlee"), cfg.user("mreyes"), cfg.user("spatel")
-
-
 def open_or_generate(args, cfg, month: str):
     """The database, created and filled with the month's activity if that has not happened yet."""
     if Path(args.db).is_file():
         conn = open_database(args)
     else:
-        conn = create_database(cfg, args.db, month)
+        conn = ledger.create_books(args.db, cfg, month)
         print(f"Created {args.db} with opening balances")
     if not db.one(conn, "SELECT COUNT(*) FROM activity WHERE date LIKE ?", (f"{month}-%",)):
         generate(conn, cfg, month, cfg.simulation.seed)
@@ -91,7 +77,7 @@ def cmd_run_day(args, cfg) -> int:
     if earlier:
         print(f"Running {len(earlier)} earlier days of {month} first")
     for day in [*earlier, args.date]:
-        daily.run_day(conn, cfg, day, *staff(cfg))
+        daily.run_day(conn, cfg, day, *daily.staff(cfg))
 
     print(f"\n{args.date:%A %Y-%m-%d}")
     rows = conn.execute("SELECT id FROM transfers WHERE value_date = ? ORDER BY id", (args.date.isoformat(),)).fetchall()
@@ -110,7 +96,7 @@ def cmd_run_month(args, cfg) -> int:
     month = args.month or cfg.simulation.month
     conn = open_or_generate(args, cfg, month)
     todo = len(daily.days_not_run(conn, month))
-    daily.run_month(conn, cfg, month, *staff(cfg))
+    daily.run_month(conn, cfg, month, *daily.staff(cfg))
     print(f"Ran {todo} days of {month}")
     span = (month_start(month).isoformat(), month_end(month).isoformat())
     for status, n in conn.execute(
@@ -164,7 +150,7 @@ def cmd_intercompany(args, cfg) -> int:
 
 def cmd_settle(args, cfg) -> int:
     conn = open_database(args)
-    preparer, approver, _ = staff(cfg)
+    preparer, approver, _ = daily.staff(cfg)
     for t in (transfers.get(conn, i) for i in intercompany.settle(conn, cfg, args.date, preparer, approver)):
         print(f"TRF-{t['id']:<4} {t['from_entity']:>14} -> {t['to_entity']:<14} {fmt(from_cents(t['amount_cents'])):>12}  {t['status']}")
     still = [p for p in intercompany.balances(conn, args.date) if p.account_a == ledger.INTERCOMPANY and (p.balance_a or p.balance_b)]
@@ -197,6 +183,18 @@ def cmd_close(args, cfg) -> int:
         return 1
     print(f"PERIOD {month} CLOSED")
     return 0
+
+
+def cmd_explain(args, cfg) -> int:
+    month = args.month or cfg.simulation.month
+    conn = open_database(args)
+    explain(close.run_checks(conn, cfg, month), open_exceptions(conn, month_end(month)), args.out)
+    return 0
+
+
+def cmd_demo(args, cfg) -> int:
+    seed = cfg.simulation.seed if args.seed is None else args.seed
+    return run_demo(cfg, args.month or cfg.simulation.month, seed, args.out)
 
 
 def cmd_trial_balance(args, cfg) -> int:
@@ -292,6 +290,15 @@ def build_parser() -> argparse.ArgumentParser:
     p = add("trial-balance", cmd_trial_balance, "print each entity's trial balance")
     p.add_argument("--entity")
     p.add_argument("--as-of", type=date.fromisoformat)
+    p = add("explain", cmd_explain, "optional: have Claude draft a note on what is blocking the close")
+    p.add_argument("--month", type=month_arg)
+    p.add_argument("--out", default="out/close-narrative.md")
+
+    p = sub.add_parser("demo", help="run the whole month end to end in a fresh database")
+    p.add_argument("--seed", type=int)
+    p.add_argument("--month", type=month_arg)
+    p.add_argument("--out", default="out")
+    p.set_defaults(func=cmd_demo)
     return parser
 
 
