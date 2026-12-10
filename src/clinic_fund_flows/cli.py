@@ -2,10 +2,53 @@
 
 import argparse
 import sys
+from datetime import date
+from pathlib import Path
 
-from .config import ConfigError, load_config
+from . import db, ledger
+from .config import AppConfig, ConfigError, load_config
 from .errors import ControlError
-from .money import fmt, fmt_rate
+from .money import ZERO, fmt, fmt_rate
+from .periods import month_end, month_start
+
+
+class UsageError(Exception):
+    """The command needs an earlier step, or an argument does not fit."""
+
+
+def create_database(cfg: AppConfig, path: str | Path, month: str):
+    """A fresh database with opening balances. Replaces any file already at the path."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.unlink(missing_ok=True)
+    conn = db.connect(path)
+    db.create_schema(conn, cfg)
+    ledger.post_opening_balances(conn, cfg, month_start(month))
+    return conn
+
+
+def open_database(args):
+    if not Path(args.db).is_file():
+        raise UsageError(f"no database at {args.db}; run `python -m clinic_fund_flows init` first")
+    return db.connect(args.db)
+
+
+def cmd_init(args, cfg) -> int:
+    create_database(cfg, args.db, args.month or cfg.simulation.month)
+    print(f"Created {args.db} with opening balances for {len(cfg.entities)} entities, {args.month or cfg.simulation.month}")
+    return 0
+
+
+def cmd_trial_balance(args, cfg) -> int:
+    conn = open_database(args)
+    as_of = args.as_of or month_end(cfg.simulation.month)
+    for e in [cfg.entity(args.entity)] if args.entity else cfg.entities:
+        rows = ledger.trial_balance(conn, e.id, as_of)
+        print(f"{e.id}  {e.legal_name}  as of {as_of}")
+        for code, name, amount in rows:
+            print(f"  {code}  {name:<38} {fmt(amount):>16}")
+        print(f"        {'Total (debits less credits)':<38} {fmt(sum((r[2] for r in rows), ZERO)):>16}\n")
+    return 0
 
 
 def cmd_validate(args, cfg) -> int:
@@ -27,6 +70,11 @@ def cmd_validate(args, cfg) -> int:
     return 0
 
 
+def month_arg(text: str) -> str:
+    month_start(text)  # raises ValueError, which argparse reports
+    return text
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="clinic_fund_flows", description=__doc__)
     parser.add_argument("--config", default="config", help="config directory (default: config)")
@@ -34,6 +82,18 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("validate", help="load the config and print what it says")
     p.set_defaults(func=cmd_validate)
+
+    def add(name, func, help_text):
+        p = sub.add_parser(name, help=help_text)
+        p.add_argument("--db", default="out/demo.db", help="database file (default: out/demo.db)")
+        p.set_defaults(func=func)
+        return p
+
+    p = add("init", cmd_init, "create a fresh database with opening balances")
+    p.add_argument("--month", type=month_arg)
+    p = add("trial-balance", cmd_trial_balance, "print each entity's trial balance")
+    p.add_argument("--entity")
+    p.add_argument("--as-of", type=date.fromisoformat)
     return parser
 
 
@@ -41,6 +101,6 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         return args.func(args, load_config(args.config))
-    except (ConfigError, ControlError) as exc:
+    except (ConfigError, ControlError, UsageError) as exc:
         print(f"{type(exc).__name__}: {exc}", file=sys.stderr)
         return 1
