@@ -8,8 +8,9 @@ from pathlib import Path
 from . import db, ledger
 from .config import AppConfig, ConfigError, load_config
 from .errors import ControlError
+from .generator import generate
 from .loans import schedule
-from .money import ZERO, fmt, fmt_rate
+from .money import ZERO, fmt, fmt_rate, from_cents
 from .periods import month_end, month_start
 
 
@@ -37,6 +38,27 @@ def open_database(args):
 def cmd_init(args, cfg) -> int:
     create_database(cfg, args.db, args.month or cfg.simulation.month)
     print(f"Created {args.db} with opening balances for {len(cfg.entities)} entities, {args.month or cfg.simulation.month}")
+    return 0
+
+
+def cmd_generate(args, cfg) -> int:
+    month = args.month or cfg.simulation.month
+    seed = cfg.simulation.seed if args.seed is None else args.seed
+    if Path(args.db).is_file():
+        conn = open_database(args)
+    else:
+        conn = create_database(cfg, args.db, month)
+        print(f"Created {args.db} with opening balances")
+    generate(conn, cfg, month, seed)
+    print(f"Generated {month} with seed {seed}")
+    rows = conn.execute(
+        "SELECT clinic_id, SUM(CASE WHEN kind LIKE 'settlement%' THEN amount_cents END) AS gross,"
+        " SUM(CASE WHEN kind = 'refund' THEN amount_cents END) AS refunds, COUNT(*) AS n"
+        " FROM activity WHERE date LIKE ? GROUP BY clinic_id",
+        (f"{month}-%",),
+    )
+    for r in rows:
+        print(f"  {r['clinic_id']:<12} gross {fmt(from_cents(r['gross'])):>12}  refunds {fmt(from_cents(r['refunds'])):>10}  {r['n']} activity rows")
     return 0
 
 
@@ -106,6 +128,9 @@ def build_parser() -> argparse.ArgumentParser:
         return p
 
     p = add("init", cmd_init, "create a fresh database with opening balances")
+    p.add_argument("--month", type=month_arg)
+    p = add("generate", cmd_generate, "generate a month of synthetic activity and bank lines")
+    p.add_argument("--seed", type=int)
     p.add_argument("--month", type=month_arg)
     p = add("trial-balance", cmd_trial_balance, "print each entity's trial balance")
     p.add_argument("--entity")

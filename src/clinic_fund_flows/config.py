@@ -294,11 +294,19 @@ def load_config(config_dir: str | Path = "config") -> AppConfig:
                 "the person who reconciles cash may not also move it"
             )
 
+    simulation = _build(Simulation, _read(root / "simulation.yaml"), "simulation.yaml")
+    known = {e.id for e, _ in owners} | {e.bank_account.id for e, _ in owners}
+    for item in simulation.injected_exceptions:
+        for field in ("bank_account", "entity", "from_entity", "to_entity"):
+            value = getattr(item, field, None)
+            if value is not None and value not in known:
+                raise ConfigError(f"simulation.yaml: {item.kind} refers to {value!r}, which no clinic file defines")
+
     return AppConfig(
         franchisor=franchisor,
         calendar=calendar,
         accounts=by_code,
         clinics=clinics,
         users={u.id: u for u in users},
-        simulation=_build(Simulation, _read(root / "simulation.yaml"), "simulation.yaml"),
+        simulation=simulation,
     )

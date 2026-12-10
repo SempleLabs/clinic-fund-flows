@@ -79,3 +79,9 @@ def test_validate_command(config_dir, capsys):
     assert "3 clinics, 7 entities, 4 users" in out
     edit(config_dir / "clinics/tx-dallas.yaml", "state: TX", "state: CA")
     assert main(["--config", str(config_dir), "validate"]) == 1
+
+
+def test_injected_exception_must_name_a_known_entity(config_dir):
+    (config_dir / "clinics/fl-miami.yaml").unlink()
+    with pytest.raises(ConfigError, match="fl-miami-pc"):
+        load_config(config_dir)
