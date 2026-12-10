@@ -5,7 +5,8 @@ from decimal import Decimal as D
 
 import pytest
 
-from clinic_fund_flows import fees
+from clinic_fund_flows import daily, fees, ledger
+from clinic_fund_flows.generator import record
 
 DAY = date(2026, 3, 10)
 
@@ -44,3 +45,55 @@ def test_month_fee_math(cfg, name, estimated, actual, true_up):
     assert fees.estimate(fee, D("412000.00")) == D(estimated)
     assert fees.actual(fee, D("405000.00")) == D(actual)
     assert fees.true_up(fee, D("405000.00"), D(estimated)) == D(true_up)
+
+
+@pytest.fixture
+def clinic_day(conn, cfg, preparer, approver, reconciler):
+    """The 2.3 activity, run through the real daily cycle with no opening balances."""
+    c = cfg.clinic("tx-dallas")
+    for entity, kind, account, amount, label in [
+        (c.pc, "settlement_card", "4000", "14250.00", "card"),
+        (c.pc, "settlement_ach", "4000", "3100.00", "ach"),
+        (c.pc, "refund", "4050", "350.00", "refund"),
+        (c.pc, "expense", "6210", "1200.00", "supplies"),
+        (c.franchise, "expense", "6310", "2400.00", "payroll"),
+    ]:
+        record(conn, c.clinic_id, entity, DAY, kind, account, D(amount), label)
+    daily.run_day(conn, cfg, DAY, preparer, approver, reconciler)
+    return conn
+
+
+PC, FE, FR = "tx-dallas-pc", "tx-dallas-fe", "franchisor"
+
+
+@pytest.mark.parametrize(
+    "entity, account, counterparty, balance",
+    [
+        (PC, "1000", None, "5390.00"),
+        (PC, "4000", None, "-17350.00"),
+        (PC, "4050", None, "350.00"),
+        (PC, "6210", None, "1200.00"),
+        (PC, "6000", None, "10410.00"),
+        (PC, "1300", FE, "0.00"),
+        (FE, "1000", None, "8010.00"),
+        (FE, "4100", None, "-10410.00"),
+        (FE, "6310", None, "2400.00"),
+        (FE, "6100", None, "1041.00"),
+        (FE, "6110", None, "173.50"),
+        (FE, "6130", None, "86.75"),
+        (FE, "1300", PC, "0.00"),
+        (FE, "1300", FR, "-1301.25"),
+        (FR, "1000", None, "0.00"),
+        (FR, "1300", FE, "1301.25"),
+        (FR, "4200", None, "-1041.00"),
+        (FR, "4210", None, "-173.50"),
+        (FR, "4230", None, "-86.75"),
+    ],
+)
+def test_clinic_day_ties_out(clinic_day, entity, account, counterparty, balance):
+    assert ledger.balance(clinic_day, entity, account, DAY, counterparty) == D(balance)
+
+
+def test_clinic_day_transfer_was_dual_approved(clinic_day):
+    (t,) = clinic_day.execute("SELECT * FROM transfers").fetchall()
+    assert (t["amount_cents"], t["status"], t["prepared_by"], t["approved_by"]) == (1041000, "EXECUTED", "dlee", "mreyes")

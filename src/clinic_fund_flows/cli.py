@@ -5,13 +5,13 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from . import db, ledger
+from . import daily, db, ledger, transfers
 from .config import AppConfig, ConfigError, load_config
 from .errors import ControlError
 from .generator import generate
 from .loans import schedule
 from .money import ZERO, fmt, fmt_rate, from_cents
-from .periods import month_end, month_start
+from .periods import month_end, month_of, month_start
 
 
 class UsageError(Exception):
@@ -59,6 +59,46 @@ def cmd_generate(args, cfg) -> int:
     )
     for r in rows:
         print(f"  {r['clinic_id']:<12} gross {fmt(from_cents(r['gross'])):>12}  refunds {fmt(from_cents(r['refunds'])):>10}  {r['n']} activity rows")
+    return 0
+
+
+def staff(cfg: AppConfig):
+    """Who does what in the simulated runs: preparer, approver, reconciler."""
+    return cfg.user("dlee"), cfg.user("mreyes"), cfg.user("spatel")
+
+
+def open_or_generate(args, cfg, month: str):
+    """The database, created and filled with the month's activity if that has not happened yet."""
+    if Path(args.db).is_file():
+        conn = open_database(args)
+    else:
+        conn = create_database(cfg, args.db, month)
+        print(f"Created {args.db} with opening balances")
+    if not db.one(conn, "SELECT COUNT(*) FROM activity WHERE date LIKE ?", (f"{month}-%",)):
+        generate(conn, cfg, month, cfg.simulation.seed)
+        print(f"Generated {month} with seed {cfg.simulation.seed}")
+    return conn
+
+
+def cmd_run_day(args, cfg) -> int:
+    month = month_of(args.date)
+    conn = open_or_generate(args, cfg, month)
+    earlier = [d for d in daily.days_not_run(conn, month) if d < args.date]
+    if earlier:
+        print(f"Running {len(earlier)} earlier days of {month} first")
+    for day in [*earlier, args.date]:
+        daily.run_day(conn, cfg, day, *staff(cfg))
+
+    print(f"\n{args.date:%A %Y-%m-%d}")
+    rows = conn.execute("SELECT id FROM transfers WHERE value_date = ? ORDER BY id", (args.date.isoformat(),)).fetchall()
+    for t in (transfers.get(conn, r["id"]) for r in rows):
+        print(f"  TRF-{t['id']:<4} {t['from_entity']:>14} -> {t['to_entity']:<14} {fmt(from_cents(t['amount_cents'])):>12}"
+              f"  {t['status']}, prepared {t['prepared_by']}, approved {t['approved_by'] or 'nobody'}")
+    if not rows:
+        print("  no transfers")
+    print("  Closing cash")
+    for e in cfg.entities:
+        print(f"    {e.id:<14} {fmt(ledger.balance(conn, e.id, ledger.CASH, args.date)):>14}")
     return 0
 
 
@@ -132,6 +172,8 @@ def build_parser() -> argparse.ArgumentParser:
     p = add("generate", cmd_generate, "generate a month of synthetic activity and bank lines")
     p.add_argument("--seed", type=int)
     p.add_argument("--month", type=month_arg)
+    p = add("run-day", cmd_run_day, "run one day's cycle (and any earlier days not run yet)")
+    p.add_argument("--date", type=date.fromisoformat, required=True)
     p = add("trial-balance", cmd_trial_balance, "print each entity's trial balance")
     p.add_argument("--entity")
     p.add_argument("--as-of", type=date.fromisoformat)
