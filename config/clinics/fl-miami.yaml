@@ -1,0 +1,21 @@
+clinic_id: fl-miami
+name: Example Miami (synthetic)
+state: FL
+open_date: 2026-01-19
+pc:
+  id: fl-miami-pc
+  legal_name: Example Miami Medical, P.A.
+  bank_account: {id: ba-fl-miami-pc, bank: First Example Bank, last4: "3001", opening_balance: "60000.00"}
+franchise:
+  id: fl-miami-fe
+  legal_name: Example Miami Clinic Operations, LLC
+  # The flat MSO fee settles once a month, after month-end, so this entity
+  # needs enough opening cash to pay a full month of costs first.
+  bank_account: {id: ba-fl-miami-fe, bank: First Example Bank, last4: "3002", opening_balance: "190000.00"}
+fees:
+  - {name: mso_fee, payer: pc, payee: franchise, basis: flat_monthly, amount: "170000.00", settle: monthly, expense_account: "6000", revenue_account: "4100"}
+  - {name: royalty, payer: franchise, payee: franchisor, basis: pct_net_collections, rate: "0.06", settle: weekly, expense_account: "6100", revenue_account: "4200"}
+  - {name: brand_fund, payer: franchise, payee: franchisor, basis: pct_net_collections, rate: "0.01", settle: weekly, expense_account: "6110", revenue_account: "4210"}
+  - {name: technology_fee, payer: franchise, payee: franchisor, basis: flat_monthly, amount: "1500.00", settle: monthly, expense_account: "6120", revenue_account: "4220"}
+reserve: {pct_of_net_collections: "0.05", opening_balance: "15000.00"}
+loans: []

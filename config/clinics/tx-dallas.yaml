@@ -1,0 +1,20 @@
+clinic_id: tx-dallas
+name: Example Dallas (synthetic)
+state: TX
+open_date: 2026-01-05
+pc:
+  id: tx-dallas-pc
+  legal_name: Example Dallas Medical, PLLC
+  bank_account: {id: ba-tx-dallas-pc, bank: First Example Bank, last4: "1001", opening_balance: "85000.00"}
+franchise:
+  id: tx-dallas-fe
+  legal_name: Example Dallas Clinic Operations, LLC
+  bank_account: {id: ba-tx-dallas-fe, bank: First Example Bank, last4: "1002", opening_balance: "60000.00"}
+fees:
+  - {name: mso_fee, payer: pc, payee: franchise, basis: pct_net_collections, rate: "0.60", settle: daily, expense_account: "6000", revenue_account: "4100"}
+  - {name: royalty, payer: franchise, payee: franchisor, basis: pct_net_collections, rate: "0.06", settle: weekly, expense_account: "6100", revenue_account: "4200"}
+  - {name: brand_fund, payer: franchise, payee: franchisor, basis: pct_net_collections, rate: "0.01", settle: weekly, expense_account: "6110", revenue_account: "4210"}
+  - {name: technology_fee, payer: franchise, payee: franchisor, basis: flat_monthly, amount: "1500.00", settle: monthly, expense_account: "6120", revenue_account: "4220"}
+reserve: {pct_of_net_collections: "0.05", opening_balance: "18000.00"}
+loans:
+  - {id: tx-dallas-startup, kind: startup_loan, principal: "150000.00", annual_rate: "0.08", term_months: 36, first_payment: 2026-01-31}

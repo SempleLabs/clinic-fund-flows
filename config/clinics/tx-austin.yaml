@@ -1,0 +1,20 @@
+clinic_id: tx-austin
+name: Example Austin (synthetic)
+state: TX
+open_date: 2026-01-12
+pc:
+  id: tx-austin-pc
+  legal_name: Example Austin Medical, PLLC
+  bank_account: {id: ba-tx-austin-pc, bank: First Example Bank, last4: "2001", opening_balance: "55000.00"}
+franchise:
+  id: tx-austin-fe
+  legal_name: Example Austin Clinic Operations, LLC
+  bank_account: {id: ba-tx-austin-fe, bank: First Example Bank, last4: "2002", opening_balance: "45000.00"}
+fees:
+  - {name: mso_fee, payer: pc, payee: franchise, basis: pct_net_collections, rate: "0.58", settle: daily, expense_account: "6000", revenue_account: "4100"}
+  - {name: royalty, payer: franchise, payee: franchisor, basis: pct_net_collections, rate: "0.06", settle: weekly, expense_account: "6100", revenue_account: "4200"}
+  - {name: brand_fund, payer: franchise, payee: franchisor, basis: pct_net_collections, rate: "0.01", settle: weekly, expense_account: "6110", revenue_account: "4210"}
+  - {name: technology_fee, payer: franchise, payee: franchisor, basis: flat_monthly, amount: "1500.00", settle: monthly, expense_account: "6120", revenue_account: "4220"}
+reserve: {pct_of_net_collections: "0.05", opening_balance: "13000.00"}
+loans:
+  - {id: tx-austin-advance, kind: advance, principal: "12000.00", annual_rate: "0", term_months: 6, first_payment: 2026-02-28}

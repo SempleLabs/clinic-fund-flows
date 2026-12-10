@@ -1,0 +1,8 @@
+# The franchisor/MSO. Synthetic books.
+entity:
+  id: franchisor
+  legal_name: Example Franchisor, Inc.
+  bank_account: {id: ba-franchisor, bank: First Example Bank, last4: "9001", opening_balance: "500000.00"}
+calendar:
+  weekly_settlement_weekday: friday
+  monthly_settlement_day: 5

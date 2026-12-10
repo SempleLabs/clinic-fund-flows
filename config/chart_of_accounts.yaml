@@ -1,0 +1,30 @@
+# One template for every entity. applies_to limits which entity kinds may use an account.
+# counterparty: true means every line must name the other entity.
+- {code: "1000", name: "Cash, Operating", type: asset, applies_to: [pc, franchise, franchisor]}
+- {code: "1300", name: "Due from / (Due to) Affiliates", type: asset, applies_to: [pc, franchise, franchisor], counterparty: true}
+- {code: "1400", name: "Reserve Deposit Held by Franchisor", type: asset, applies_to: [franchise], counterparty: true}
+- {code: "1500", name: "Notes Receivable, Franchisees", type: asset, applies_to: [franchisor], counterparty: true}
+- {code: "2400", name: "Franchisee Reserves Held", type: liability, applies_to: [franchisor], counterparty: true}
+- {code: "2500", name: "Notes Payable, Franchisor", type: liability, applies_to: [franchise], counterparty: true}
+- {code: "3900", name: "Opening Balance Equity", type: equity, applies_to: [pc, franchise, franchisor]}
+- {code: "4000", name: "Patient Revenue", type: revenue, applies_to: [pc]}
+- {code: "4050", name: "Patient Refunds (contra revenue)", type: revenue, applies_to: [pc]}
+- {code: "4100", name: "Management Fee Revenue", type: revenue, applies_to: [franchise]}
+- {code: "4200", name: "Royalty Revenue", type: revenue, applies_to: [franchisor]}
+- {code: "4210", name: "Brand Fund Revenue", type: revenue, applies_to: [franchisor]}
+- {code: "4220", name: "Technology Fee Revenue", type: revenue, applies_to: [franchisor]}
+- {code: "4230", name: "State Program Fee Revenue", type: revenue, applies_to: [franchisor]}
+- {code: "4300", name: "Interest Income, Franchisee Loans", type: revenue, applies_to: [franchisor]}
+- {code: "6000", name: "Management Fee Expense", type: expense, applies_to: [pc]}
+- {code: "6100", name: "Royalty Expense", type: expense, applies_to: [franchise]}
+- {code: "6110", name: "Brand Fund Expense", type: expense, applies_to: [franchise]}
+- {code: "6120", name: "Technology Fee Expense", type: expense, applies_to: [franchise]}
+- {code: "6130", name: "State Fee Expense", type: expense, applies_to: [franchise]}
+- {code: "6200", name: "Clinical Payroll", type: expense, applies_to: [pc]}
+- {code: "6210", name: "Medical Supplies", type: expense, applies_to: [pc]}
+- {code: "6220", name: "Merchant Fees", type: expense, applies_to: [pc]}
+- {code: "6300", name: "Rent", type: expense, applies_to: [franchise]}
+- {code: "6310", name: "Staff Payroll", type: expense, applies_to: [franchise]}
+- {code: "6320", name: "Local Marketing", type: expense, applies_to: [franchise]}
+- {code: "6330", name: "Bank Fees", type: expense, applies_to: [pc, franchise, franchisor]}
+- {code: "6400", name: "Interest Expense", type: expense, applies_to: [franchise]}

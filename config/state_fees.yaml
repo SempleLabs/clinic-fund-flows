@@ -1,0 +1,8 @@
+# Illustrative placeholders. These are NOT real statutory fees or rates.
+# Each block is appended to the fee list of every clinic in that state.
+TX:
+  - {name: state_program_fee, payer: franchise, payee: franchisor, basis: pct_net_collections, rate: "0.005", settle: monthly, expense_account: "6130", revenue_account: "4230"}
+  - {name: state_compliance_fee, payer: franchise, payee: franchisor, basis: flat_monthly, amount: "250.00", settle: monthly, expense_account: "6130", revenue_account: "4230"}
+FL:
+  - {name: state_program_fee, payer: franchise, payee: franchisor, basis: pct_net_collections, rate: "0.0075", settle: monthly, expense_account: "6130", revenue_account: "4230"}
+  - {name: state_compliance_fee, payer: franchise, payee: franchisor, basis: flat_monthly, amount: "400.00", settle: monthly, expense_account: "6130", revenue_account: "4230"}

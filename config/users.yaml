@@ -1,0 +1,6 @@
+# Synthetic people. Config loading rejects anyone who can both move money
+# (prepare or approve) and reconcile the bank.
+- {id: dlee, name: Dana Lee, title: Treasury Analyst, roles: [prepare]}
+- {id: mreyes, name: Morgan Reyes, title: Controller, roles: [approve]}
+- {id: akim, name: Alex Kim, title: Assistant Controller, roles: [prepare, approve]}
+- {id: spatel, name: Sam Patel, title: Staff Accountant, roles: [reconcile]}

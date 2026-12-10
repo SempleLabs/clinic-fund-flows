@@ -1,0 +1,28 @@
+# Synthetic activity. A clinic with no entry under daily_gross uses the default,
+# so adding a clinic needs no change here.
+seed: 42
+month: 2026-03
+default_daily_gross: "10000.00"
+daily_gross:
+  tx-dallas: "15800.00"
+  tx-austin: "9500.00"
+  fl-miami: "11000.00"
+closed_weekdays: [sunday]
+
+# Three problems planted on purpose, so the first close attempt is blocked.
+injected_exceptions:
+  - kind: bank_only
+    bank_account: ba-tx-austin-fe
+    date: 2026-03-12
+    amount: "35.00"
+    description: Bank service charge
+  - kind: amount_mismatch
+    entity: fl-miami-pc
+    account: "6210"
+    date: 2026-03-18
+    ledger_amount: "1250.00"
+    bank_amount: "1205.00"
+  - kind: leave_pending
+    from_entity: tx-austin-fe
+    to_entity: franchisor
+    date: 2026-03-27
