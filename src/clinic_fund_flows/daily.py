@@ -1,8 +1,9 @@
-"""The daily cycle: post activity, accrue fees, settle what is due, pay loans."""
+"""The daily cycle: post activity, accrue fees, settle what is due, pay loans, reconcile."""
 
 from datetime import date
 
 from . import fees, intercompany, transfers
+from .bankrec import reconcile
 from .config import AppConfig, User
 from .db import one, transaction
 from .errors import InvalidTransitionError
@@ -30,6 +31,8 @@ def run_day(conn, cfg: AppConfig, day: date, preparer: User, approver: User, rec
         _accrue_estimates(conn, cfg, day)
         intercompany.settle(conn, cfg, day, preparer, approver)
         _pay_loans(conn, cfg, day, preparer, approver)
+        for entity in cfg.entities:
+            reconcile(conn, entity.bank_account.id, day, reconciler)
 
 
 def run_month(conn, cfg: AppConfig, month: str, preparer: User, approver: User, reconciler: User) -> None:

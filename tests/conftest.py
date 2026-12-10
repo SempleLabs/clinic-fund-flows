@@ -3,8 +3,9 @@ from pathlib import Path
 
 import pytest
 
-from clinic_fund_flows import db, ledger
+from clinic_fund_flows import daily, db, ledger
 from clinic_fund_flows.config import load_config
+from clinic_fund_flows.generator import generate
 from clinic_fund_flows.periods import month_start
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -36,6 +37,50 @@ def approver(cfg):
 @pytest.fixture
 def reconciler(cfg):
     return cfg.user("spatel")
+
+
+@pytest.fixture(scope="session")
+def clean_cfg(cfg):
+    """The same config with none of the planted exceptions."""
+    simulation = cfg.simulation.model_copy(update={"injected_exceptions": []})
+    return cfg.model_copy(update={"simulation": simulation})
+
+
+def _run_march(cfg):
+    connection = db.connect()
+    db.create_schema(connection, cfg)
+    ledger.post_opening_balances(connection, cfg, month_start("2026-03"))
+    generate(connection, cfg, "2026-03", 42)
+    daily.run_month(connection, cfg, "2026-03", cfg.user("dlee"), cfg.user("mreyes"), cfg.user("spatel"))
+    return connection
+
+
+def _copy(source):
+    target = db.connect()
+    source.backup(target)
+    return target
+
+
+@pytest.fixture(scope="session")
+def _march(cfg):
+    return _run_march(cfg)
+
+
+@pytest.fixture(scope="session")
+def _clean_march(clean_cfg):
+    return _run_march(clean_cfg)
+
+
+@pytest.fixture
+def march(_march):
+    """March 2026 with every day run and the planted exceptions open. A fresh copy per test."""
+    return _copy(_march)
+
+
+@pytest.fixture
+def clean_march(_clean_march):
+    """March 2026 with every day run and nothing wrong."""
+    return _copy(_clean_march)
 
 
 @pytest.fixture

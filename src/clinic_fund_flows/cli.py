@@ -3,9 +3,11 @@
 import argparse
 import sys
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
 
-from . import daily, db, ledger, transfers
+from . import daily, db, intercompany, ledger, transfers
+from .bankrec import open_exceptions, reconcile
 from .config import AppConfig, ConfigError, load_config
 from .errors import ControlError
 from .generator import generate
@@ -102,6 +104,72 @@ def cmd_run_day(args, cfg) -> int:
     return 0
 
 
+def cmd_run_month(args, cfg) -> int:
+    month = args.month or cfg.simulation.month
+    conn = open_or_generate(args, cfg, month)
+    todo = len(daily.days_not_run(conn, month))
+    daily.run_month(conn, cfg, month, *staff(cfg))
+    print(f"Ran {todo} days of {month}")
+    span = (month_start(month).isoformat(), month_end(month).isoformat())
+    for status, n in conn.execute(
+        "SELECT status, COUNT(*) FROM transfers WHERE value_date BETWEEN ? AND ? GROUP BY status ORDER BY status", span
+    ):
+        print(f"  {n:>4} transfers {status}")
+    for status, n in conn.execute(
+        "SELECT status, COUNT(*) FROM reconciliations WHERE rec_date BETWEEN ? AND ? GROUP BY status ORDER BY status DESC", span
+    ):
+        print(f"  {n:>4} bank reconciliations {status}")
+    for x in open_exceptions(conn, month_end(month)):
+        print(f"  open: {describe_exception(x)}")
+    return 0
+
+
+def describe_exception(x) -> str:
+    return (f"{x['bank_account_id']} {x['kind']} {x['item_date']}: bank {fmt(from_cents(x['bank_cents']))},"
+            f" ledger {fmt(from_cents(x['ledger_cents']))}")
+
+
+def cmd_reconcile(args, cfg) -> int:
+    conn = open_database(args)
+    if args.account not in {e.bank_account.id for e in cfg.entities}:
+        raise UsageError(f"unknown bank account {args.account!r}")
+    result = reconcile(conn, args.account, args.date, cfg.user(args.user))
+    print(f"{args.account} on {args.date}: {result.status}")
+    print(f"  Bank balance {fmt(result.bank_balance):>16}\n  Book balance {fmt(result.book_balance):>16}")
+    for x in result.exceptions:
+        print(f"  {x.kind}: {x.ref or 'no ref'} ({x.item_date}) bank {fmt(x.bank)}, ledger {fmt(x.ledger)}")
+    return 0
+
+
+def cmd_intercompany(args, cfg) -> int:
+    conn = open_database(args)
+    as_of = args.as_of or month_end(cfg.simulation.month)
+    print(f"Intercompany balances as of {as_of}. Positive is due from the other entity, (negative) is due to it.\n")
+    print(f"{'Entity':<14} {'Acct':<5} {'Balance':>14}   {'Entity':<14} {'Acct':<5} {'Balance':>14}   {'Net':>8}")
+    for p in intercompany.balances(conn, as_of):
+        print(f"{p.entity_a:<14} {p.account_a:<5} {fmt(p.balance_a):>14}   {p.entity_b:<14} {p.account_b:<5}"
+              f" {fmt(p.balance_b):>14}   {fmt(p.difference):>8}")
+    due: dict[tuple, Decimal] = {}
+    for a in intercompany.aging(conn, as_of):
+        key = (a["due_date"], a["payer_entity_id"], a["payee_entity_id"])
+        due[key] = due.get(key, ZERO) + from_cents(a["amount_cents"])
+    print("\nUnsettled accruals by due date")
+    for (when, payer, payee), amount in sorted(due.items()):
+        late = "  PAST DUE" if when <= as_of.isoformat() else ""
+        print(f"  {when}  {payer:>14} -> {payee:<14} {fmt(amount):>14}{late}")
+    return 0
+
+
+def cmd_settle(args, cfg) -> int:
+    conn = open_database(args)
+    preparer, approver, _ = staff(cfg)
+    for t in (transfers.get(conn, i) for i in intercompany.settle(conn, cfg, args.date, preparer, approver)):
+        print(f"TRF-{t['id']:<4} {t['from_entity']:>14} -> {t['to_entity']:<14} {fmt(from_cents(t['amount_cents'])):>12}  {t['status']}")
+    still = [p for p in intercompany.balances(conn, args.date) if p.account_a == ledger.INTERCOMPANY and (p.balance_a or p.balance_b)]
+    print(f"{len(still)} intercompany pairs still have a balance" if still else "All intercompany balances are 0.00")
+    return 0
+
+
 def cmd_trial_balance(args, cfg) -> int:
     conn = open_database(args)
     as_of = args.as_of or month_end(cfg.simulation.month)
@@ -173,6 +241,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--seed", type=int)
     p.add_argument("--month", type=month_arg)
     p = add("run-day", cmd_run_day, "run one day's cycle (and any earlier days not run yet)")
+    p.add_argument("--date", type=date.fromisoformat, required=True)
+    p = add("run-month", cmd_run_month, "run every day of the month not run yet")
+    p.add_argument("--month", type=month_arg)
+    p = add("reconcile", cmd_reconcile, "reconcile one bank account as of a date")
+    p.add_argument("--account", required=True)
+    p.add_argument("--date", type=date.fromisoformat, required=True)
+    p.add_argument("--user", required=True, help="who is reconciling, for example spatel")
+    p = add("intercompany", cmd_intercompany, "show both sides of every intercompany balance")
+    p.add_argument("--as-of", type=date.fromisoformat)
+    p = add("settle", cmd_settle, "settle every accrual due on or before a date")
     p.add_argument("--date", type=date.fromisoformat, required=True)
     p = add("trial-balance", cmd_trial_balance, "print each entity's trial balance")
     p.add_argument("--entity")
