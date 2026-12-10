@@ -8,6 +8,7 @@ from pathlib import Path
 from . import db, ledger
 from .config import AppConfig, ConfigError, load_config
 from .errors import ControlError
+from .loans import schedule
 from .money import ZERO, fmt, fmt_rate
 from .periods import month_end, month_start
 
@@ -70,6 +71,18 @@ def cmd_validate(args, cfg) -> int:
     return 0
 
 
+def cmd_loan_schedule(args, cfg) -> int:
+    clinic = cfg.clinic(args.clinic)
+    if not clinic.loans:
+        print(f"{clinic.clinic_id} has no loans or advances")
+    for loan in clinic.loans:
+        print(f"{loan.id}  {loan.kind}, {fmt(loan.principal)} at {fmt_rate(loan.annual_rate)}, {loan.term_months} months")
+        print(f"  {'#':>3}  {'Due':<10} {'Payment':>12} {'Interest':>12} {'Principal':>12} {'Balance':>14}")
+        for p in schedule(loan):
+            print(f"  {p.n:>3}  {p.due} {fmt(p.payment):>12} {fmt(p.interest):>12} {fmt(p.principal):>12} {fmt(p.balance):>14}")
+    return 0
+
+
 def month_arg(text: str) -> str:
     month_start(text)  # raises ValueError, which argparse reports
     return text
@@ -82,6 +95,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("validate", help="load the config and print what it says")
     p.set_defaults(func=cmd_validate)
+    p = sub.add_parser("loan-schedule", help="print a clinic's loan and advance schedules")
+    p.add_argument("--clinic", required=True)
+    p.set_defaults(func=cmd_loan_schedule)
 
     def add(name, func, help_text):
         p = sub.add_parser(name, help=help_text)
