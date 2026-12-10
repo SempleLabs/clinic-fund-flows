@@ -7,6 +7,10 @@ import pytest
 
 from clinic_fund_flows import daily, fees, ledger
 from clinic_fund_flows.generator import record
+from clinic_fund_flows.intercompany import settle
+from clinic_fund_flows.monthend import run_month_end
+from clinic_fund_flows.periods import days_in
+from clinic_fund_flows.statements import build_statement
 
 DAY = date(2026, 3, 10)
 
@@ -97,3 +101,52 @@ def test_clinic_day_ties_out(clinic_day, entity, account, counterparty, balance)
 def test_clinic_day_transfer_was_dual_approved(clinic_day):
     (t,) = clinic_day.execute("SELECT * FROM transfers").fetchall()
     assert (t["amount_cents"], t["status"], t["prepared_by"], t["approved_by"]) == (1041000, "EXECUTED", "dlee", "mreyes")
+
+
+@pytest.fixture
+def month(opened, clean_cfg, preparer, approver, reconciler):
+    """The 2.4 month totals, spread over 26 clinic days and run through every step."""
+    cfg, c = clean_cfg, clean_cfg.clinic("tx-dallas")
+    open_days = [d for d in days_in("2026-03") if d.weekday() != 6]
+    gross = [D("15700.00")] * 22 + [D("16600.00"), D("16000.00"), D("17000.00"), D("17000.00")]
+    assert len(open_days) == 26 and sum(gross) == D("412000.00") and sum(gross[-3:]) == D("50000.00")
+    for day, amount in zip(open_days, gross):
+        record(opened, c.clinic_id, c.pc, day, "settlement_card", "4000", amount, "card")
+    record(opened, c.clinic_id, c.pc, DAY, "refund", "4050", D("7000.00"), "refund")
+    daily.run_month(opened, cfg, "2026-03", preparer, approver, reconciler)
+    run_month_end(opened, cfg, "2026-03")
+    return opened
+
+
+def test_month_end_statement(month, clean_cfg, preparer, approver):
+    s = build_statement(month, clean_cfg, "tx-dallas", "2026-03")
+    assert (s.gross, s.refunds, s.net) == (D("412000.00"), D("7000.00"), D("405000.00"))
+
+    got = {f.label.split(",")[0]: (f.estimated, f.actual, f.true_up, f.paid, f.due) for f in s.fees}
+    assert got == {
+        "MSO fee": (D("247200.00"), D("243000.00"), D("-4200.00"), D("247200.00"), D("-4200.00")),
+        "Royalty": (D("24720.00"), D("24300.00"), D("-420.00"), D("21720.00"), D("2580.00")),
+        "Brand fund": (D("4120.00"), D("4050.00"), D("-70.00"), D("3620.00"), D("430.00")),
+        "Technology fee": (D(0), D("1500.00"), D(0), D(0), D("1500.00")),
+        "TX state program fee": (D("2060.00"), D("2025.00"), D("-35.00"), D(0), D("2025.00")),
+        "TX state compliance fee": (D(0), D("250.00"), D(0), D(0), D("250.00")),
+    }
+    to_franchisor = s.fees_between("franchise", "franchisor")
+    assert sum(f.actual for f in to_franchisor) == D("32125.00")
+    assert sum(f.paid for f in to_franchisor) == D("25340.00")
+    assert s.franchisor_fees_due == D("6785.00")
+    assert (s.reserve_required, s.reserve_held, s.reserve_adjustment) == (D("20250.00"), D("18000.00"), D("2250.00"))
+    assert s.net_settlement == D("9035.00")
+    assert s.settlement_date == date(2026, 4, 5)
+    (loan,) = s.loans
+    assert (loan.opening, loan.payment.interest, loan.payment.principal, loan.closing) == (
+        D("142574.43"), D("950.50"), D("3749.95"), D("138824.48"))
+
+    # The ledger agrees, and so does the cash that actually moves on 5 April.
+    assert ledger.balance(month, FE, "1300", date(2026, 3, 31), FR) == D("-9035.00")
+    assert ledger.balance(month, FE, "1300", date(2026, 3, 31), PC) == D("-4200.00")
+    settle(month, clean_cfg, date(2026, 4, 5), preparer, approver)
+    moved = {(t["from_account_id"], t["to_account_id"]): t["amount_cents"]
+             for t in month.execute("SELECT * FROM transfers WHERE value_date = '2026-04-05'")}
+    assert moved[("ba-tx-dallas-fe", "ba-franchisor")] == 903500
+    assert moved[("ba-tx-dallas-fe", "ba-tx-dallas-pc")] == 420000

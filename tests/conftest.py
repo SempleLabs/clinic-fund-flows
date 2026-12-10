@@ -6,6 +6,7 @@ import pytest
 from clinic_fund_flows import daily, db, ledger
 from clinic_fund_flows.config import load_config
 from clinic_fund_flows.generator import generate
+from clinic_fund_flows.monthend import run_month_end
 from clinic_fund_flows.periods import month_start
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -81,6 +82,13 @@ def march(_march):
 def clean_march(_clean_march):
     """March 2026 with every day run and nothing wrong."""
     return _copy(_clean_march)
+
+
+@pytest.fixture
+def ready(clean_march, clean_cfg):
+    """A clean March with month-end posted, so the close should pass."""
+    run_month_end(clean_march, clean_cfg, "2026-03")
+    return clean_march
 
 
 @pytest.fixture

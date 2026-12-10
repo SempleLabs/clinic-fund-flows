@@ -6,14 +6,16 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
-from . import daily, db, intercompany, ledger, transfers
+from . import close, daily, db, intercompany, ledger, transfers
 from .bankrec import open_exceptions, reconcile
 from .config import AppConfig, ConfigError, load_config
-from .errors import ControlError
+from .errors import CloseBlockedError, ControlError
 from .generator import generate
 from .loans import schedule
+from .monthend import run_month_end
 from .money import ZERO, fmt, fmt_rate, from_cents
 from .periods import month_end, month_of, month_start
+from .statements import write_statements
 
 
 class UsageError(Exception):
@@ -170,6 +172,33 @@ def cmd_settle(args, cfg) -> int:
     return 0
 
 
+def cmd_month_end(args, cfg) -> int:
+    month = args.month or cfg.simulation.month
+    posted = run_month_end(open_database(args), cfg, month)
+    print(f"Posted flat fees, true-ups and reserve adjustments for {month}" if posted else f"Month-end for {month} was already posted; nothing to do")
+    return 0
+
+
+def cmd_statements(args, cfg) -> int:
+    for path in write_statements(open_database(args), cfg, args.month or cfg.simulation.month, args.out):
+        print(path)
+    return 0
+
+
+def cmd_close(args, cfg) -> int:
+    month = args.month or cfg.simulation.month
+    conn = open_database(args)
+    results = close.run_checks(conn, cfg, month)
+    print(close.format_checks(results))
+    try:
+        close.close_period(conn, cfg, month, cfg.user(args.user))
+    except CloseBlockedError as exc:
+        print(f"CLOSE BLOCKED: {len(exc.failed)} of {len(results)} checks failed")
+        return 1
+    print(f"PERIOD {month} CLOSED")
+    return 0
+
+
 def cmd_trial_balance(args, cfg) -> int:
     conn = open_database(args)
     as_of = args.as_of or month_end(cfg.simulation.month)
@@ -252,6 +281,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--as-of", type=date.fromisoformat)
     p = add("settle", cmd_settle, "settle every accrual due on or before a date")
     p.add_argument("--date", type=date.fromisoformat, required=True)
+    p = add("month-end", cmd_month_end, "post flat fees, true-ups and reserve adjustments")
+    p.add_argument("--month", type=month_arg)
+    p = add("statements", cmd_statements, "write a Markdown and PDF statement for every clinic")
+    p.add_argument("--month", type=month_arg)
+    p.add_argument("--out", default="out/statements")
+    p = add("close", cmd_close, "run the close checks, and lock the month if all pass (exit 1 if blocked)")
+    p.add_argument("--month", type=month_arg)
+    p.add_argument("--user", default="mreyes", help="who is closing (default: mreyes)")
     p = add("trial-balance", cmd_trial_balance, "print each entity's trial balance")
     p.add_argument("--entity")
     p.add_argument("--as-of", type=date.fromisoformat)

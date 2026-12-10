@@ -77,6 +77,7 @@ CREATE TABLE rec_exceptions (
     ref TEXT, bank_cents INTEGER NOT NULL, ledger_cents INTEGER NOT NULL, item_date TEXT NOT NULL,
     resolved INTEGER NOT NULL DEFAULT 0
 );
+-- A month gets a row when month-end runs (OPEN), and the close sets it to CLOSED.
 CREATE TABLE periods (
     month TEXT PRIMARY KEY, status TEXT NOT NULL CHECK (status IN ('OPEN','CLOSED')),
     closed_at TEXT, closed_by TEXT
