@@ -2,7 +2,7 @@
 
 Every new franchise clinic adds two legal entities, two bank accounts, and another set of balances owed between the medical practice, the franchise entity and the franchisor. This repo is a small, runnable model of a daily cash process and month-end close built so that the finance work does not grow at the same rate.
 
-I'm a controller who has run close, cash and intercompany for a multi-entity business and built an AI bookkeeping product. This repo is how I worked through MSO and practice-entity fund flows from first principles, written as code so the logic can be checked. All data is synthetic.
+I'm a finance manager at a subsidiary, where I close intercompany receivables and payables every month. I also built an AI bookkeeping product. I used Claude Code to build this model of how cash could move between a medical practice, a franchise entity and a franchisor, with the controls and month-end close around it. All data is synthetic.
 
 ## What it does
 
