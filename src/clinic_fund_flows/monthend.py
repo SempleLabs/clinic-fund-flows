@@ -1,8 +1,8 @@
-"""Month-end: flat fees, the estimate-to-actual true-up, and the reserve adjustment."""
+"""Month-end: flat fees, the estimate-to-actual true-up, the reserve adjustment and deferred revenue."""
 
 from dataclasses import dataclass
 
-from . import fees
+from . import deferrals, fees
 from .config import AppConfig, Clinic, Fee
 from .daily import days_not_run
 from .db import one, transaction
@@ -77,4 +77,5 @@ def run_month_end(conn, cfg: AppConfig, month: str) -> bool:
             adjustment = required_reserve(clinic, net) - balance(conn, fe, RESERVE_DEPOSIT, day)
             accrue(conn, clinic.clinic_id, "reserve", "reserve", day, monthly, fe, fr, adjustment,
                    RESERVE_DEPOSIT, RESERVES_HELD)
+            deferrals.post_deferral(conn, cfg, clinic, day)
     return True

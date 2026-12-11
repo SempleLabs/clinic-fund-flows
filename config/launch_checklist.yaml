@@ -1,0 +1,13 @@
+# Steps a person has to do for every new clinic. The software checks the rest.
+- {when: "60 days before", owner: Controller, step: "Signed agreements on file: management services, franchise, and any loan or advance"}
+- {when: "60 days before", owner: Controller, step: "Counsel confirms the fee structure is allowed in the clinic's state"}
+- {when: "45 days before", owner: Controller, step: "Both entities formed, with tax IDs and state registrations"}
+- {when: "45 days before", owner: Controller, step: "Operating account opened for each entity, with dual approval switched on at the bank"}
+- {when: "30 days before", owner: Assistant Controller, step: "Clinic file added to config, and fee terms agreed to the signed agreements by a second person"}
+- {when: "30 days before", owner: Staff Accountant, step: "Read-only bank access set up for the person who reconciles"}
+- {when: "30 days before", owner: Treasury Analyst, step: "Card and ACH processor set up and pointed at the practice entity's account"}
+- {when: "14 days before", owner: Controller, step: "Opening cash funded, with enough to cover costs until the first management fee arrives"}
+- {when: "14 days before", owner: Assistant Controller, step: "Payroll, rent and vendors set up under the correct entity"}
+- {when: "7 days before", owner: Treasury Analyst, step: "Real 1.00 test transfer sent between the two accounts, approved by a second person and returned"}
+- {when: "First day", owner: Staff Accountant, step: "First daily reconciliation done for both accounts"}
+- {when: "First month-end", owner: Controller, step: "First statement reviewed with the franchisee before settlement"}

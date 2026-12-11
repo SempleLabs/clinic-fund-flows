@@ -1,30 +1,24 @@
 """Monthly franchisee statement.
 
-build_statement gathers the numbers, _sections lays them out once, and the Markdown and
-PDF renderers both draw those same sections, so the two files cannot disagree.
+build_statement gathers the numbers, document lays them out once, and documents.py draws
+that one layout as both Markdown and PDF.
 """
 
-from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta, timezone
+from dataclasses import dataclass
+from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 
-from fpdf import FPDF
-
-from . import fees
+from . import documents, fees
 from .config import AppConfig, Fee
 from .db import one
+from .documents import Document, Section
 from .errors import InvalidTransitionError
 from .ledger import RESERVE_DEPOSIT, balance
 from .loans import Payment, balance_as_of, schedule
 from .money import ZERO, Money, fmt, fmt_rate, from_cents
 from .monthend import accrued, collections, has_run
 from .periods import month_end, month_name, month_start
-
-DISCLAIMER = (
-    "Synthetic data. Fee, reserve and loan terms are illustrative assumptions. "
-    "Not legal, tax or accounting advice. Not affiliated with or endorsed by any real company."
-)
 
 
 @dataclass(frozen=True)
@@ -140,15 +134,6 @@ def build_statement(conn, cfg: AppConfig, clinic_id: str, month: str) -> Stateme
     )
 
 
-@dataclass(frozen=True)
-class _Section:
-    title: str
-    rows: list[list[str]]  # the first column is text, the rest are amounts
-    header: list[str] = field(default_factory=list)
-    note: str = ""
-    total: bool = False  # draw the last row as a total
-
-
 def _owed(amount: Money, payer: str, payee: str, when: date) -> str:
     if amount == 0:
         return "Nothing is owed either way."
@@ -157,7 +142,7 @@ def _owed(amount: Money, payer: str, payee: str, when: date) -> str:
     return f"{payer.capitalize()} owes {payee} {fmt(abs(amount))}, settling {when}."
 
 
-def _fee_table(title: str, lines: list[FeeLine], note: str = "") -> _Section:
+def _fee_table(title: str, lines: list[FeeLine], note: str = "") -> Section:
     def cells(label, estimated, actual, true_up, paid, due):
         return [label, *(fmt(x) if x is not None else "" for x in (estimated, actual, true_up, paid, due))]
 
@@ -168,11 +153,11 @@ def _fee_table(title: str, lines: list[FeeLine], note: str = "") -> _Section:
         if any(f.is_flat for f in lines):
             totals[0] = None  # flat fees have no estimate, so a total here would not foot to actual
         rows.append(cells("Total", *totals))
-    return _Section(title, rows, ["Fee", "Estimated", "Actual", "True-up", "Paid", "Due"], note, len(lines) > 1)
+    return Section(title, rows, ["Fee", "Estimated", "Actual", "True-up", "Paid", "Due"], note, len(lines) > 1)
 
 
-def _sections(s: Statement) -> list[_Section]:
-    sections = [_Section("Collections", [
+def _sections(s: Statement) -> list[Section]:
+    sections = [Section("Collections", [
         ["Gross settlements", fmt(s.gross)], ["Refunds", fmt(-s.refunds)], ["Net collections", fmt(s.net)]], total=True)]
 
     mso = s.fees_between("pc", "franchise")
@@ -185,7 +170,7 @@ def _sections(s: Statement) -> list[_Section]:
         sections.append(_fee_table("Fees between practice entity and franchisor", direct))
 
     change = "Top-up due" if s.reserve_adjustment >= 0 else "Release to franchise entity"
-    sections.append(_Section(f"Reserve held by franchisor ({fmt_rate(s.reserve_rate)} of net collections)", [
+    sections.append(Section(f"Reserve held by franchisor ({fmt_rate(s.reserve_rate)} of net collections)", [
         ["Required", fmt(s.reserve_required)], ["Held", fmt(s.reserve_held)], [change, fmt(s.reserve_adjustment)]], total=True))
 
     for loan in s.loans:
@@ -193,87 +178,26 @@ def _sections(s: Statement) -> list[_Section]:
         paid = [(loan.payment, "paid")] if loan.payment else []
         for p, label in paid + [(p, "next") for p in loan.upcoming]:
             rows.append([f"{p.due} ({label})", fmt(p.payment), fmt(p.interest), fmt(p.principal), fmt(p.balance)])
-        sections.append(_Section(loan.title, rows, ["Payment date", "Payment", "Interest", "Principal", "Balance"],
-                                 f"Closing balance {fmt(loan.closing)}."))
+        sections.append(Section(loan.title, rows, ["Payment date", "Payment", "Interest", "Principal", "Balance"],
+                                f"Closing balance {fmt(loan.closing)}."))
 
     owes = "due to franchisor" if s.net_settlement >= 0 else "due from franchisor"
-    sections.append(_Section(f"Net settlement {owes} on {s.settlement_date}", [
+    sections.append(Section(f"Net settlement {owes} on {s.settlement_date}", [
         ["Franchisor fees due", fmt(s.franchisor_fees_due)], ["Reserve adjustment", fmt(s.reserve_adjustment)],
         ["Net settlement", fmt(s.net_settlement)]], total=True))
     return sections
 
 
-def _heading(s: Statement) -> tuple[str, list[str]]:
-    return f"Franchisee Statement: {s.clinic_name}, {month_name(s.month)}", [
-        f"Practice entity: {s.pc_name}", f"Franchise entity: {s.franchise_name}",
-        f"State: {s.state}. Period: {month_start(s.month)} to {month_end(s.month)}. Synthetic data."]
-
-
-def render_markdown(s: Statement) -> str:
-    title, details = _heading(s)
-    out = [f"# {title}", "", *(f"{d}  " for d in details), ""]
-    for sec in _sections(s):
-        width = len(sec.rows[0]) if sec.rows else len(sec.header)
-        out += [f"## {sec.title}", "", "| " + " | ".join(sec.header or [" "] * width) + " |",
-                "|---|" + "---:|" * (width - 1)]
-        for i, row in enumerate(sec.rows):
-            bold = sec.total and i == len(sec.rows) - 1
-            out.append("| " + " | ".join(f"**{c}**" if bold and c else c for c in row) + " |")
-        out += ["", *([sec.note, ""] if sec.note else [])]
-    return "\n".join([*out, "---", "", DISCLAIMER, ""])
-
-
-def render_pdf(s: Statement, path: str | Path) -> None:
-    title, details = _heading(s)
-    pdf = FPDF(format="Letter")
-    pdf.set_creation_date(datetime(*month_end(s.month).timetuple()[:3], tzinfo=timezone.utc))  # same input, same file
-    pdf.set_title(title)
-    pdf.set_margins(16, 13)
-    pdf.set_auto_page_break(True, margin=10)
-    pdf.add_page()
-
-    def text(content, size, style="", height=4.6, grey=0):
-        pdf.set_font("Helvetica", style, size)
-        pdf.set_text_color(grey)
-        pdf.multi_cell(0, height, content, new_x="LMARGIN", new_y="NEXT")
-
-    def table_row(cells, style="", rule=False):
-        pdf.set_font("Helvetica", style, 8.5)
-        pdf.set_text_color(0)
-        amount = 24 if len(cells) > 2 else 34
-        label = pdf.epw - amount * (len(cells) - 1) if len(cells) > 2 else 66
-        pdf.set_draw_color(150)
-        for i, cell in enumerate(cells):
-            pdf.cell(label if i == 0 else amount, 4.5, cell, border="T" if rule else 0, align="L" if i == 0 else "R")
-        pdf.ln()
-
-    text(title, 14, "B", 7)
-    for line in details:
-        text(line, 8.5, grey=80)
-    for sec in _sections(s):
-        pdf.ln(2.6)
-        text(sec.title, 10, "B", 5.4)
-        if sec.header:
-            table_row(sec.header, "B")
-        for i, cells in enumerate(sec.rows):
-            last = sec.total and i == len(sec.rows) - 1
-            table_row(cells, "B" if last else "", rule=last or (i == 0 and bool(sec.header)))
-        if sec.note:
-            text(sec.note, 8.5)
-    pdf.ln(3)
-    text(DISCLAIMER, 7.5, "I", 3.8, 80)
-    pdf.output(str(path))
+def document(s: Statement) -> Document:
+    details = [f"Practice entity: {s.pc_name}", f"Franchise entity: {s.franchise_name}",
+               f"State: {s.state}. Period: {month_start(s.month)} to {month_end(s.month)}. Synthetic data."]
+    return Document(f"Franchisee Statement: {s.clinic_name}, {month_name(s.month)}", details, _sections(s), month_end(s.month))
 
 
 def write_statements(conn, cfg: AppConfig, month: str, out_dir: str | Path) -> list[Path]:
     """One Markdown file and one PDF per clinic, under <out_dir>/<month>/."""
-    folder = Path(out_dir) / month
-    folder.mkdir(parents=True, exist_ok=True)
     written = []
     for clinic in cfg.clinics:
         statement = build_statement(conn, cfg, clinic.clinic_id, month)
-        markdown, pdf = folder / f"{clinic.clinic_id}.md", folder / f"{clinic.clinic_id}.pdf"
-        markdown.write_text(render_markdown(statement), encoding="utf-8")
-        render_pdf(statement, pdf)
-        written += [markdown, pdf]
+        written += documents.write(document(statement), Path(out_dir) / month, clinic.clinic_id)
     return written

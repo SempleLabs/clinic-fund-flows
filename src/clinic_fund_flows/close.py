@@ -1,14 +1,23 @@
-"""The close: ten checks, and a period that only locks when all ten pass."""
+"""The close: eleven checks, and a period that only locks when all of them pass."""
 
 from dataclasses import dataclass
 
-from . import transfers
+from . import deferrals, transfers
 from .bankrec import moved_cash, open_exceptions
 from .config import AppConfig, User
 from .db import one
 from .errors import CloseBlockedError, InvalidTransitionError
 from .intercompany import aging, assert_mirrors, balances
-from .ledger import NOTES_PAYABLE, NOTES_RECEIVABLE, RESERVE_DEPOSIT, balance, movement, period_status, trial_balance
+from .ledger import (
+    DEFERRED_REVENUE,
+    NOTES_PAYABLE,
+    NOTES_RECEIVABLE,
+    RESERVE_DEPOSIT,
+    balance,
+    movement,
+    period_status,
+    trial_balance,
+)
 from .loans import total_balance
 from .money import ZERO, Money, fmt, from_cents
 from .monthend import collections, fee_owed, has_run, required_reserve
@@ -186,6 +195,17 @@ def _settled_on_time(conn, cfg, month):
     return [f"{len(late)} accruals past due: " + ", ".join(f"{c} {f}" for c, f in groups)], ""
 
 
+def _deferrals(conn, cfg, month):
+    end, problems, items = month_end(month), [], 0
+    for clinic in cfg.clinics:
+        sold = deferrals.sales(conn, cfg, clinic, end)
+        items += len(sold)
+        booked, owed = -balance(conn, clinic.pc.id, DEFERRED_REVENUE, end), deferrals.unearned_total(sold, end)
+        if booked != owed:
+            problems.append(f"{clinic.pc.id} defers {fmt(booked)}, undelivered care is {fmt(owed)}")
+    return problems, f"{items} prepaid sales"
+
+
 CHECKS = [
     ("C01", "Ledgers balanced", _ledgers_balanced),
     ("C02", "Intercompany mirrors", _mirrors),
@@ -197,4 +217,5 @@ CHECKS = [
     ("C08", "Reserves at required level", _reserves),
     ("C09", "Loan balances tie to schedule", _loans),
     ("C10", "Settlements on schedule", _settled_on_time),
+    ("C11", "Deferred revenue ties to care owed", _deferrals),
 ]

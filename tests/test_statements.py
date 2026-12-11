@@ -3,10 +3,11 @@ from datetime import date
 import pytest
 
 from clinic_fund_flows import ledger, statements
+from clinic_fund_flows.documents import render_markdown, render_pdf
 from clinic_fund_flows.errors import InvalidTransitionError
 from clinic_fund_flows.intercompany import settle
 from clinic_fund_flows.money import fmt
-from clinic_fund_flows.statements import build_statement, render_markdown, render_pdf, write_statements
+from clinic_fund_flows.statements import build_statement, document, write_statements
 
 MONTH, START, END = "2026-03", date(2026, 3, 1), date(2026, 3, 31)
 CLINICS = ["tx-dallas", "tx-austin", "fl-miami"]
@@ -60,13 +61,13 @@ def test_both_formats_draw_the_same_statement(ready, clean_cfg, tmp_path, monkey
     s, seen = build_statement(ready, clean_cfg, "tx-dallas", MONTH), []
     original = statements._sections
     monkeypatch.setattr(statements, "_sections", lambda x: seen.append(x) or original(x))
-    render_markdown(s)
-    render_pdf(s, tmp_path / "x.pdf")
+    render_markdown(document(s))
+    render_pdf(document(s), tmp_path / "x.pdf")
     assert len(seen) == 2 and seen[0] is seen[1] is s
 
 
 def test_pdf_is_reproducible(ready, clean_cfg, tmp_path):
     s = build_statement(ready, clean_cfg, "tx-dallas", MONTH)
-    render_pdf(s, tmp_path / "a.pdf")
-    render_pdf(s, tmp_path / "b.pdf")
+    render_pdf(document(s), tmp_path / "a.pdf")
+    render_pdf(document(s), tmp_path / "b.pdf")
     assert (tmp_path / "a.pdf").read_bytes() == (tmp_path / "b.pdf").read_bytes()

@@ -6,7 +6,7 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
-from . import close, daily, db, intercompany, ledger, transfers
+from . import close, daily, db, files, intercompany, launch, ledger, transfers
 from .ai_explainer import explain
 from .bankrec import open_exceptions, reconcile
 from .config import ConfigError, load_config
@@ -17,6 +17,7 @@ from .loans import schedule
 from .monthend import run_month_end
 from .money import ZERO, fmt, fmt_rate, from_cents
 from .periods import month_end, month_of, month_start
+from .reporting import write_report
 from .statements import write_statements
 
 
@@ -54,6 +55,25 @@ def cmd_generate(args, cfg) -> int:
     )
     for r in rows:
         print(f"  {r['clinic_id']:<12} gross {fmt(from_cents(r['gross'])):>12}  refunds {fmt(from_cents(r['refunds'])):>10}  {r['n']} activity rows")
+    return 0
+
+
+def cmd_import_files(args, cfg) -> int:
+    month = args.month or cfg.simulation.month
+    if Path(args.db).is_file():
+        conn = open_database(args)
+    else:
+        conn = ledger.create_books(args.db, cfg, month)
+        print(f"Created {args.db} with opening balances")
+    print(f"Loaded {month} from {args.source}")
+    for name, (lines, total) in files.import_month(conn, cfg, month, args.source).items():
+        print(f"  {name:<9} {lines:>4} lines  net {fmt(total):>14}")
+    return 0
+
+
+def cmd_export_files(args, cfg) -> int:
+    for path in files.export_month(open_database(args), cfg, args.month or cfg.simulation.month, args.out):
+        print(path)
     return 0
 
 
@@ -161,7 +181,7 @@ def cmd_settle(args, cfg) -> int:
 def cmd_month_end(args, cfg) -> int:
     month = args.month or cfg.simulation.month
     posted = run_month_end(open_database(args), cfg, month)
-    print(f"Posted flat fees, true-ups and reserve adjustments for {month}" if posted else f"Month-end for {month} was already posted; nothing to do")
+    print(f"Posted flat fees, true-ups, reserve adjustments and deferred revenue for {month}" if posted else f"Month-end for {month} was already posted; nothing to do")
     return 0
 
 
@@ -169,6 +189,21 @@ def cmd_statements(args, cfg) -> int:
     for path in write_statements(open_database(args), cfg, args.month or cfg.simulation.month, args.out):
         print(path)
     return 0
+
+
+def cmd_report(args, cfg) -> int:
+    for path in write_report(open_database(args), cfg, args.month or cfg.simulation.month, args.out):
+        print(path)
+    return 0
+
+
+def cmd_launch_check(args, cfg) -> int:
+    clinic = cfg.clinic(args.clinic)
+    checks = launch.run_launch_checks(cfg, clinic)
+    for c in checks:
+        print(f"{'PASS' if c.passed else 'FAIL'}  {c.name}: {c.detail}")
+    print(f"\n{len(cfg.launch_steps)} steps for people are in {launch.write_checklist(cfg, clinic, checks, args.out)}")
+    return 0 if all(c.passed for c in checks) else 1
 
 
 def cmd_close(args, cfg) -> int:
@@ -194,7 +229,7 @@ def cmd_explain(args, cfg) -> int:
 
 def cmd_demo(args, cfg) -> int:
     seed = cfg.simulation.seed if args.seed is None else args.seed
-    return run_demo(cfg, args.month or cfg.simulation.month, seed, args.out)
+    return run_demo(cfg, args.month or cfg.simulation.month, seed, args.out, args.from_files)
 
 
 def cmd_trial_balance(args, cfg) -> int:
@@ -256,6 +291,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--clinic", required=True)
     p.set_defaults(func=cmd_loan_schedule)
 
+    p = sub.add_parser("launch-check", help="check a new clinic's setup and write its launch checklist (exit 1 if not ready)")
+    p.add_argument("--clinic", required=True)
+    p.add_argument("--out", default="out")
+    p.set_defaults(func=cmd_launch_check)
+
     def add(name, func, help_text):
         p = sub.add_parser(name, help=help_text)
         p.add_argument("--db", default="out/demo.db", help="database file (default: out/demo.db)")
@@ -267,6 +307,12 @@ def build_parser() -> argparse.ArgumentParser:
     p = add("generate", cmd_generate, "generate a month of synthetic activity and bank lines")
     p.add_argument("--seed", type=int)
     p.add_argument("--month", type=month_arg)
+    p = add("import-files", cmd_import_files, "load a month from bank, payment and bill CSV files instead of generating it")
+    p.add_argument("--from", dest="source", required=True, help="folder holding the three files")
+    p.add_argument("--month", type=month_arg)
+    p = add("export-files", cmd_export_files, "write a generated month as the same CSV files")
+    p.add_argument("--month", type=month_arg)
+    p.add_argument("--out", default="out/files")
     p = add("run-day", cmd_run_day, "run one day's cycle (and any earlier days not run yet)")
     p.add_argument("--date", type=date.fromisoformat, required=True)
     p = add("run-month", cmd_run_month, "run every day of the month not run yet")
@@ -279,11 +325,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--as-of", type=date.fromisoformat)
     p = add("settle", cmd_settle, "settle every accrual due on or before a date")
     p.add_argument("--date", type=date.fromisoformat, required=True)
-    p = add("month-end", cmd_month_end, "post flat fees, true-ups and reserve adjustments")
+    p = add("month-end", cmd_month_end, "post flat fees, true-ups, reserve adjustments and deferred revenue")
     p.add_argument("--month", type=month_arg)
     p = add("statements", cmd_statements, "write a Markdown and PDF statement for every clinic")
     p.add_argument("--month", type=month_arg)
     p.add_argument("--out", default="out/statements")
+    p = add("report", cmd_report, "write the month-end leadership report as Markdown and PDF")
+    p.add_argument("--month", type=month_arg)
+    p.add_argument("--out", default="out/reports")
     p = add("close", cmd_close, "run the close checks, and lock the month if all pass (exit 1 if blocked)")
     p.add_argument("--month", type=month_arg)
     p.add_argument("--user", default="mreyes", help="who is closing (default: mreyes)")
@@ -298,6 +347,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--seed", type=int)
     p.add_argument("--month", type=month_arg)
     p.add_argument("--out", default="out")
+    p.add_argument("--from-files", help="load this folder of CSV files instead of generating the month")
     p.set_defaults(func=cmd_demo)
     return parser
 

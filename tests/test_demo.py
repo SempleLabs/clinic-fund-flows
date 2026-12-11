@@ -33,7 +33,7 @@ def test_demo_blocks_then_closes(config_dir, tmp_path, monkeypatch, capsys):
     code, (first, second) = run(config_dir, tmp_path / "out", monkeypatch)
     assert code == 0
     assert failed(first) == ["C04", "C06", "C10"]
-    assert failed(second) == [] and len(second) == 10
+    assert failed(second) == [] and len(second) == 11
     assert len(list((tmp_path / "out/statements/2026-03").iterdir())) == 6
 
     out = capsys.readouterr().out

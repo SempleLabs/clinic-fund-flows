@@ -5,7 +5,7 @@
 [4/9] Controls    REFUSED  dlee approving their own transfer                          SelfApprovalError
                   REFUSED  executing a transfer before approval                       NotApprovedError
                   REFUSED  mreyes reconciling ba-tx-dallas-fe, even if given the role SegregationOfDutiesError
-[5/9] Month-end   flat fees, true-ups and reserve adjustments posted for 3 clinics
+[5/9] Month-end   flat fees, true-ups, reserves and deferred revenue posted for 3 clinics
 [6/9] Close       2026-03, attempt 1
       ID   Check                                  Result  Detail
       C01  Ledgers balanced                       PASS    7 entities
@@ -18,14 +18,16 @@
       C08  Reserves at required level             PASS    3 clinics
       C09  Loan balances tie to schedule          PASS    2 loans
       C10  Settlements on schedule                FAIL    12 accruals past due: tx-austin brand_fund, tx-austin royalty
-      CLOSE BLOCKED: 3 of 10 checks failed
+      C11  Deferred revenue ties to care owed     PASS    5 prepaid sales
+      CLOSE BLOCKED: 3 of 11 checks failed
 [7/9] Resolve     1 pending transfer approved by mreyes and executed
                   fl-miami-pc: Dr 1000 / Cr 6210 45.00, prepared by akim, approved by mreyes
                   tx-austin-fe: Dr 6330 / Cr 1000 35.00, prepared by akim, approved by mreyes
                   3 affected accounts re-reconciled by spatel
 [8/9] Close       2026-03, attempt 2
-      C01-C10  PASS    10 of 10
+      C01-C11  PASS    11 of 11
       PERIOD 2026-03 CLOSED
 [9/9] Outputs     6 statement files (Markdown and PDF) in out/statements/2026-03/
+                  leadership report in out/reports/2026-03/
                   settlement 2026-04-05: 6 transfers · all intercompany balances 0.00
                   AI narrative skipped (set ANTHROPIC_API_KEY and CLINIC_FF_MODEL to enable)

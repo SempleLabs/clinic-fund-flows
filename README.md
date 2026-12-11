@@ -4,6 +4,8 @@ Every new franchise clinic adds two legal entities, two bank accounts, and anoth
 
 I'm a finance manager at a subsidiary, where I close intercompany receivables and payables every month. I also built an AI bookkeeping product. I used Claude Code to build this model of how cash could move between a medical practice, a franchise entity and a franchisor, with the controls and month-end close around it. All data is synthetic.
 
+**[See the visual version](https://semplelabs.github.io/clinic-fund-flows/)**: one page, no code.
+
 ## What it does
 
 In one simulated month for three clinics, the system prepares 66 transfers, runs 217 daily bank reconciliations and recomputes 18 fees. What is left for people is approving transfers and clearing three problems planted on purpose. The month cannot close until they are cleared:
@@ -13,20 +15,22 @@ Close 2026-03, attempt 1
   C04  No open transfer requests    FAIL    1 pending: tx-austin-fe to franchisor, 2026-03-27
   C06  Bank recs tied               FAIL    2 open: ba-fl-miami-pc amount_mismatch 45.00, ba-tx-austin-fe bank_only (35.00)
   C10  Settlements on schedule      FAIL    12 accruals past due: tx-austin brand_fund, tx-austin royalty
-  CLOSE BLOCKED: 3 of 10 checks failed
+  CLOSE BLOCKED: 3 of 11 checks failed
 
 Close 2026-03, attempt 2
-  C01-C10  PASS    10 of 10
+  C01-C11  PASS    11 of 11
   PERIOD 2026-03 CLOSED
 ```
 
-That is an excerpt; the [full output](#sample-output) is below. Each clinic also gets a monthly statement ([sample PDF](docs/sample/tx-dallas-2026-03.pdf)).
+That is an excerpt; the [full output](#sample-output) is below. Each clinic also gets a monthly statement ([sample PDF](docs/sample/tx-dallas-2026-03.pdf)), and leadership gets one report for all of them ([sample PDF](docs/sample/leadership-report-2026-03.pdf)).
 
 | If you want to see | Look at |
 |---|---|
 | The daily cash process between practice, franchise entity and franchisor | [How the money moves](#how-the-money-moves) |
 | Dual approval, and reconciliation by someone who did not move the cash | [Controls](#controls-and-how-they-are-enforced) |
-| A new clinic added with one file | [Adding a clinic](#adding-a-clinic) |
+| Cash by entity, income statements and balance sheets, with intercompany eliminated | [Leadership report](#leadership-report) |
+| A new clinic added with one file, and a launch checklist | [Adding a clinic](#adding-a-clinic) |
+| Bank and payment files loaded instead of generated data | [Loading files](#loading-files) |
 | True-ups, reserves, loans, franchisee statements and the close | [Month-end](#month-end) |
 | A close that gets blocked, fixed and passed | [Sample output](#sample-output) |
 
@@ -86,12 +90,22 @@ A control that fails raises an error and nothing posts. There is no override fla
 | Whoever moves cash cannot reconcile it | [bankrec.py](src/clinic_fund_flows/bankrec.py), and again when [config.py](src/clinic_fund_flows/config.py) loads users | `test_whoever_moved_cash_cannot_reconcile_it`, `test_reconciler_may_not_move_money` |
 | Every journal entry balances | [ledger.py](src/clinic_fund_flows/ledger.py) | `test_unbalanced_entry_is_refused_and_writes_nothing` |
 | Both sides of every intercompany balance agree | [intercompany.py](src/clinic_fund_flows/intercompany.py) | `test_every_day_balances_and_mirrors`, `test_one_sided_entry_is_reported` |
+| A report that does not balance or eliminate is not produced | [reporting.py](src/clinic_fund_flows/reporting.py) | `test_refuses_books_that_do_not_eliminate`, `test_refuses_a_balance_sheet_that_is_off` |
+| A file with one bad line is refused whole | [files.py](src/clinic_fund_flows/files.py) | `test_one_bad_line_refuses_everything` |
 | The month cannot close with an open problem | [close.py](src/clinic_fund_flows/close.py) | `test_each_check_catches_its_own_problem` |
 | A closed month accepts no postings | [ledger.py](src/clinic_fund_flows/ledger.py) | `test_clean_month_passes_and_locks` |
 
 ## Adding a clinic
 
 Copy one YAML file and change the ids and terms. A new state is one block in [config/state_fees.yaml](config/state_fees.yaml). No code changes, and the daily sweeps, reconciliations, statement and close checks all pick the clinic up. `test_a_new_clinic_is_one_yaml_file` does exactly this and runs the whole demo with four clinics.
+
+Before a clinic opens, run the launch check:
+
+```
+python -m clinic_fund_flows launch-check --clinic tx-dallas
+```
+
+It confirms that the terms, funding and team are in place, sends a 1.00 test transfer there and back through every control in a scratch set of books, and writes a checklist with the steps people still have to do ([sample](docs/sample/launch-checklist-tx-dallas.md)). The steps live in [config/launch_checklist.yaml](config/launch_checklist.yaml).
 
 <details>
 <summary>The whole file for one clinic</summary>
@@ -126,8 +140,9 @@ loans:
 1. Flat fees accrue, and percentage fees are trued up from daily estimates to the month's actual net collections.
 2. The reserve the franchisor holds for each clinic moves to 5% of net collections: a top-up, or a release.
 3. Startup loans and advances follow their amortization schedules.
-4. Each clinic gets a statement in Markdown and PDF ([sample Markdown](docs/sample/tx-dallas-2026-03.md), [sample PDF](docs/sample/tx-dallas-2026-03.pdf)).
-5. The close runs ten checks:
+4. Prepaid packages and memberships are deferred, and earned as visits happen or days pass. Fees are still charged on cash collected, so this changes revenue but not what anyone owes.
+5. Each clinic gets a statement in Markdown and PDF ([sample Markdown](docs/sample/tx-dallas-2026-03.md), [sample PDF](docs/sample/tx-dallas-2026-03.pdf)).
+6. The close runs eleven checks:
 
 | | Check | Passes when |
 |---|---|---|
@@ -141,6 +156,33 @@ loans:
 | C08 | Reserves at required level | each reserve equals its required share of net collections |
 | C09 | Loan balances tie to schedule | both sides of every loan match the amortization schedule |
 | C10 | Settlements on schedule | nothing due by month-end is unsettled |
+| C11 | Deferred revenue ties to care owed | the liability equals prepaid care not yet delivered |
+
+## Leadership report
+
+One report for the month, in [Markdown](docs/sample/leadership-report-2026-03.md) and [PDF](docs/sample/leadership-report-2026-03.pdf): cash by entity now and after the next settlement, an income statement and balance sheet for each clinic's two entities, the combined view with intercompany eliminated, and anything still open.
+
+In March, cash rose 188,178.55 and combined net income was 178,129.67. The difference, 10,048.88, is prepaid care not yet delivered.
+
+| | Revenue | Expenses | Net income |
+|---|---:|---:|---:|
+| Practices | 915,746.86 | 886,680.57 | 29,066.29 |
+| Clinic operating companies | 557,179.19 | 484,582.30 | 72,596.89 |
+| Franchisor | 76,466.49 | 0.00 | 76,466.49 |
+| Less charges between them | (633,645.68) | (633,645.68) | 0.00 |
+| **Combined** | **915,746.86** | **737,617.19** | **178,129.67** |
+
+Combined is not the same as consolidated. Whether a practice belongs in the operating company's books is a judgment about the real agreements, so the model does not make it.
+
+## Loading files
+
+The generator can be replaced by three CSV files: the bank's statement, the payment processor's report and paid bills. There are [samples](docs/sample/files) to try:
+
+```
+python -m clinic_fund_flows demo --from-files docs/sample/files
+```
+
+The result matches the generated month exactly, and a test checks that. Column names and date formats are in [config/file_formats.yaml](config/file_formats.yaml), so another bank's layout is a config change. Transfers between the entities are still made by the model, so a bank file leaves them out.
 
 ## Sample output
 
@@ -158,7 +200,7 @@ $ make demo
 [4/9] Controls    REFUSED  dlee approving their own transfer                          SelfApprovalError
                   REFUSED  executing a transfer before approval                       NotApprovedError
                   REFUSED  mreyes reconciling ba-tx-dallas-fe, even if given the role SegregationOfDutiesError
-[5/9] Month-end   flat fees, true-ups and reserve adjustments posted for 3 clinics
+[5/9] Month-end   flat fees, true-ups, reserves and deferred revenue posted for 3 clinics
 [6/9] Close       2026-03, attempt 1
       ID   Check                                  Result  Detail
       C01  Ledgers balanced                       PASS    7 entities
@@ -171,15 +213,17 @@ $ make demo
       C08  Reserves at required level             PASS    3 clinics
       C09  Loan balances tie to schedule          PASS    2 loans
       C10  Settlements on schedule                FAIL    12 accruals past due: tx-austin brand_fund, tx-austin royalty
-      CLOSE BLOCKED: 3 of 10 checks failed
+      C11  Deferred revenue ties to care owed     PASS    5 prepaid sales
+      CLOSE BLOCKED: 3 of 11 checks failed
 [7/9] Resolve     1 pending transfer approved by mreyes and executed
                   fl-miami-pc: Dr 1000 / Cr 6210 45.00, prepared by akim, approved by mreyes
                   tx-austin-fe: Dr 6330 / Cr 1000 35.00, prepared by akim, approved by mreyes
                   3 affected accounts re-reconciled by spatel
 [8/9] Close       2026-03, attempt 2
-      C01-C10  PASS    10 of 10
+      C01-C11  PASS    11 of 11
       PERIOD 2026-03 CLOSED
 [9/9] Outputs     6 statement files (Markdown and PDF) in out/statements/2026-03/
+                  leadership report in out/reports/2026-03/
                   settlement 2026-04-05: 6 transfers · all intercompany balances 0.00
                   AI narrative skipped (set ANTHROPIC_API_KEY and CLINIC_FF_MODEL to enable)
 ```
@@ -194,18 +238,17 @@ With `pip install -e ".[ai]"` and both `ANTHROPIC_API_KEY` and `CLINIC_FF_MODEL`
 
 ## What I would build next
 
-1. **Month-end leadership report:** cash by entity, an income statement and balance sheet for each, and a combined view with intercompany eliminated.
-2. **Clinic launch checklist:** entities, bank accounts, approvers, agreement terms and a first-day test transfer, so every opening follows the same steps.
-3. **Deferred revenue:** prepaid packages and memberships recognized as care is delivered.
-4. **Real inputs:** bank and payment-processor files in place of the generator.
+1. **A live bank connection,** so files do not have to be downloaded and loaded.
+2. **Budget against actual** in the leadership report, by clinic.
+3. **Bill approval** before vendors are paid, with the same two-person rule as transfers.
 
 ## Assumptions and disclaimer
 
 - All data is synthetic. Fee percentages, fee direction, reserve and loan terms, and state fees are illustrative and configurable. Real terms come from the governing agreements and applicable state rules.
 - Not legal, tax or accounting advice. Not affiliated with or endorsed by any real company.
 - Simplifications: one bank account per entity, same-day settlement, transfers on weekends and bank holidays, merchant fees as a simple percentage, and no unsettled balances brought forward from February.
-- Revenue is booked when cash settles. Real books would defer prepaid packages and memberships and recognize them as care is delivered.
-- Not covered: accounts payable and receivable, tax, and the items under [What I would build next](#what-i-would-build-next).
+- Revenue is booked when cash settles, apart from prepaid packages and memberships. Prepaid sales made before the books open are not modeled.
+- Not covered: consolidation judgments, accounts payable and receivable, tax, and the items under [What I would build next](#what-i-would-build-next).
 
 ## Layout and tests
 
@@ -221,8 +264,12 @@ src/clinic_fund_flows/
   bankrec.py             matching and exceptions
   intercompany.py        accrue, mirror, settle
   fees.py  loans.py      the math
-  monthend.py  close.py  true-ups, reserves and the ten checks
+  deferrals.py           prepaid packages and memberships
+  monthend.py  close.py  true-ups, reserves and the close checks
   statements.py          franchisee statements
+  reporting.py           leadership report, with intercompany eliminated
+  files.py               bank, payment and bill files
+  launch.py              new-clinic launch check
   ledger.py  db.py       double-entry ledger on SQLite
 tests/                   make test
 ```

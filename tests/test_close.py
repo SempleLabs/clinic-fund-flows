@@ -23,7 +23,7 @@ def failed(conn, cfg):
 
 def test_clean_month_passes_and_locks(ready, clean_cfg, approver):
     results = close_period(ready, clean_cfg, MONTH, approver)
-    assert [r.id for r in results] == [f"C{n:02}" for n in range(1, 11)]
+    assert [r.id for r in results] == [f"C{n:02}" for n in range(1, 12)]
     assert all(r.passed for r in results)
     lines = [dr("6210", D(1)), cr("1000", D(1))]
     with pytest.raises(ClosedPeriodError):
@@ -96,6 +96,10 @@ def overdue_accrual(conn, cfg):
     conn.execute("UPDATE accruals SET due_date = '2026-03-31' WHERE id = (SELECT MAX(id) FROM accruals WHERE settled = 0)")
 
 
+def deferral_released_early(conn, cfg):
+    ledger.post(conn, PC, END, [dr("2300", D(50)), cr("4010", D(50))], "x", "adjustment", "x", "akim", "mreyes")
+
+
 @pytest.mark.parametrize(
     "break_it, noticed_by",
     [
@@ -111,6 +115,7 @@ def overdue_accrual(conn, cfg):
         (reserve_short, ["C08"]),
         (loan_off_schedule, ["C09"]),
         (overdue_accrual, ["C10"]),
+        (deferral_released_early, ["C11"]),
     ],
 )
 def test_each_check_catches_its_own_problem(ready, clean_cfg, break_it, noticed_by):
@@ -142,4 +147,4 @@ def test_close_command_exit_code(tmp_path, config_dir, capsys):
     assert main([*base, "run-month", *dbarg]) == 0
     assert main([*base, "month-end", *dbarg]) == 0
     assert main([*base, "close", *dbarg]) == 1
-    assert "CLOSE BLOCKED: 3 of 10 checks failed" in capsys.readouterr().out
+    assert "CLOSE BLOCKED: 3 of 11 checks failed" in capsys.readouterr().out

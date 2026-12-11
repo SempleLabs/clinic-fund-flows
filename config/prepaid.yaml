@@ -1,0 +1,8 @@
+# Synthetic prepaid sales. The cash is part of that day's patient settlements.
+# A package is earned visit by visit: visits_used says how many were delivered in each month.
+# A membership is earned evenly by day over its term.
+- {id: pkg-dallas-01, clinic: tx-dallas, kind: package, sold: 2026-03-03, price: "2400.00", visits: 10, visits_used: {2026-03: 3}}
+- {id: mem-dallas-01, clinic: tx-dallas, kind: membership, sold: 2026-03-10, price: "3600.00", months: 12}
+- {id: pkg-austin-01, clinic: tx-austin, kind: package, sold: 2026-03-12, price: "1500.00", visits: 6, visits_used: {2026-03: 1}}
+- {id: mem-miami-01, clinic: fl-miami, kind: membership, sold: 2026-03-05, price: "1800.00", months: 6}
+- {id: pkg-miami-01, clinic: fl-miami, kind: package, sold: 2026-03-24, price: "2200.00", visits: 10}

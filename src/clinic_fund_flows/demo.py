@@ -8,11 +8,13 @@ from .close import close_period, format_checks, run_checks
 from .config import AppConfig
 from .errors import CloseBlockedError, ControlError
 from .fees import monthly_due_date
+from .files import import_month
 from .generator import generate
 from .ledger import cr, dr
 from .money import ZERO, fmt, from_cents
 from .monthend import run_month_end
 from .periods import month_end, month_name, month_start
+from .reporting import write_report
 from .statements import write_statements
 
 PAD = " " * 18
@@ -22,7 +24,8 @@ def _step(n: int, title: str, text: str) -> None:
     print(f"[{n}/9] {title:<11} {text}")
 
 
-def run_demo(cfg: AppConfig, month: str, seed: int, out_dir: str | Path) -> int:
+def run_demo(cfg: AppConfig, month: str, seed: int, out_dir: str | Path,
+             files: str | Path | None = None) -> int:
     out, end = Path(out_dir), month_end(month)
     preparer, approver, reconciler = daily.staff(cfg)
 
@@ -31,16 +34,20 @@ def run_demo(cfg: AppConfig, month: str, seed: int, out_dir: str | Path) -> int:
                        f"{len(cfg.entities)} bank accounts · {len(cfg.users)} users")
     conn = ledger.create_books(out / "demo.db", cfg, month)
 
-    generate(conn, cfg, month, seed)
-    planted = sum(f"{x.date:%Y-%m}" == month for x in cfg.simulation.injected_exceptions)
-    _step(2, "Generate", f"{month_name(month)}, seed {seed} · {planted} exceptions injected on purpose")
+    if files:
+        loaded = import_month(conn, cfg, month, files)
+        _step(2, "Load files", f"{month_name(month)} · " + " · ".join(f"{n} {name} lines" for name, (n, _) in loaded.items()))
+    else:
+        generate(conn, cfg, month, seed)
+        planted = sum(f"{x.date:%Y-%m}" == month for x in cfg.simulation.injected_exceptions)
+        _step(2, "Generate", f"{month_name(month)}, seed {seed} · {planted} exceptions injected on purpose")
 
     daily.run_month(conn, cfg, month, preparer, approver, reconciler)
     _print_daily_totals(conn, cfg, month, preparer, approver, reconciler)
     _show_refusals(conn, cfg, end, preparer, approver)
 
     run_month_end(conn, cfg, month)
-    _step(5, "Month-end", f"flat fees, true-ups and reserve adjustments posted for {len(cfg.clinics)} clinics")
+    _step(5, "Month-end", f"flat fees, true-ups, reserves and deferred revenue posted for {len(cfg.clinics)} clinics")
 
     _step(6, "Close", f"{month}, attempt 1")
     first, exceptions = run_checks(conn, cfg, month), bankrec.open_exceptions(conn, end)
@@ -53,11 +60,12 @@ def run_demo(cfg: AppConfig, month: str, seed: int, out_dir: str | Path) -> int:
         _resolve(conn, cfg, month)
         _step(8, "Close", f"{month}, attempt 2")
         second = close_period(conn, cfg, month, approver)  # raises if anything is still wrong
-        print(f"      C01-C10  {'PASS':<7} {len(second)} of {len(second)}")
+        print(f"      C01-{second[-1].id}  {'PASS':<7} {len(second)} of {len(second)}")
         print(f"      PERIOD {month} CLOSED")
 
     written = write_statements(conn, cfg, month, out / "statements")
     _step(9, "Outputs", f"{len(written)} statement files (Markdown and PDF) in {out / 'statements' / month}/")
+    print(f"{PAD}leadership report in {write_report(conn, cfg, month, out / 'reports')[0].parent}/")
     settlement = monthly_due_date(end, cfg.calendar)
     moved = intercompany.settle(conn, cfg, settlement, preparer, approver)
     unsettled = [p for p in intercompany.balances(conn, settlement)

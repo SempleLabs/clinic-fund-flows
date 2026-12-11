@@ -3,7 +3,7 @@
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, ClassVar, Literal
 
 import yaml
 from pydantic import BaseModel as PydanticBase
@@ -13,6 +13,7 @@ from .money import q
 
 Party = Literal["pc", "franchise", "franchisor"]
 Role = Literal["prepare", "approve", "reconcile"]
+MONTH_PATTERN = r"^\d{4}-(0[1-9]|1[0-2])$"
 WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 Weekday = Literal["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 
@@ -173,11 +174,96 @@ InjectedException = Annotated[BankOnly | AmountMismatch | LeavePending, Field(di
 
 class Simulation(BaseModel):
     seed: int
-    month: str = Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
+    month: str = Field(pattern=MONTH_PATTERN)
     default_daily_gross: PositiveMoney
     daily_gross: dict[str, PositiveMoney] = {}
     closed_weekdays: list[Weekday] = []
     injected_exceptions: list[InjectedException] = []
+
+
+class Package(BaseModel):
+    """Prepaid visits, earned as each one is delivered."""
+
+    kind: Literal["package"]
+    id: str
+    clinic: str
+    sold: date
+    price: PositiveMoney
+    visits: int = Field(gt=0)
+    visits_used: dict[Annotated[str, Field(pattern=MONTH_PATTERN)], int] = {}
+
+    @model_validator(mode="after")
+    def _check(self):
+        if any(n < 0 for n in self.visits_used.values()) or sum(self.visits_used.values()) > self.visits:
+            raise ValueError(f"{self.id}: visits_used must be between 0 and {self.visits} in total")
+        if any(month < f"{self.sold:%Y-%m}" for month in self.visits_used):
+            raise ValueError(f"{self.id}: visits were used before the package was sold")
+        return self
+
+
+class Membership(BaseModel):
+    """A prepaid term, earned evenly by day."""
+
+    kind: Literal["membership"]
+    id: str
+    clinic: str
+    sold: date
+    price: PositiveMoney
+    months: int = Field(gt=0)
+
+
+Prepaid = Annotated[Package | Membership, Field(discriminator="kind")]
+
+
+class PrepaidList(BaseModel):
+    items: list[Prepaid]
+
+
+class FileSpec(BaseModel):
+    """How an outside CSV names its columns. Our name on the left, theirs on the right."""
+
+    needs: ClassVar[set[str]] = set()
+    file: str
+    date_format: str
+    columns: dict[str, str]
+
+    @model_validator(mode="after")
+    def _check(self):
+        wanted = [self.needs | {"amount"}]
+        if "amount" not in self.needs:
+            wanted.append(self.needs | {"debit", "credit"})
+        if set(self.columns) not in wanted:
+            raise ValueError(f"columns must be {' or '.join(', '.join(sorted(w)) for w in wanted)}")
+        return self
+
+
+class BankFile(FileSpec):
+    needs = {"account", "date", "description", "ref"}
+
+
+class PaymentsFile(FileSpec):
+    needs = {"clinic", "date", "type", "ref", "amount"}
+    types: dict[str, Literal["settlement_card", "settlement_ach", "refund"]]
+
+
+class BillsFile(FileSpec):
+    needs = {"entity", "date", "account", "ref", "amount"}
+
+
+class FileFormats(BaseModel):
+    bank: BankFile
+    payments: PaymentsFile
+    bills: BillsFile
+
+
+class LaunchStep(BaseModel):
+    when: str
+    owner: str
+    step: str
+
+
+class LaunchSteps(BaseModel):
+    steps: list[LaunchStep]
 
 
 class AppConfig(BaseModel):
@@ -187,6 +273,9 @@ class AppConfig(BaseModel):
     clinics: list[Clinic]
     users: dict[str, User]
     simulation: Simulation
+    file_formats: FileFormats
+    prepaid: list[Prepaid] = []
+    launch_steps: list[LaunchStep] = []
 
     @property
     def entities(self) -> list[Entity]:
@@ -302,6 +391,12 @@ def load_config(config_dir: str | Path = "config") -> AppConfig:
             if value is not None and value not in known:
                 raise ConfigError(f"simulation.yaml: {item.kind} refers to {value!r}, which no clinic file defines")
 
+    prepaid = _build(PrepaidList, {"items": _read(root / "prepaid.yaml") or []}, "prepaid.yaml").items
+    _check_unique("prepaid id", [(p.id, "prepaid.yaml") for p in prepaid])
+    for item in prepaid:
+        if item.clinic not in {c.clinic_id for c in clinics}:
+            raise ConfigError(f"prepaid.yaml: {item.id} refers to {item.clinic!r}, which no clinic file defines")
+
     return AppConfig(
         franchisor=franchisor,
         calendar=calendar,
@@ -309,4 +404,7 @@ def load_config(config_dir: str | Path = "config") -> AppConfig:
         clinics=clinics,
         users={u.id: u for u in users},
         simulation=simulation,
+        file_formats=_build(FileFormats, _read(root / "file_formats.yaml"), "file_formats.yaml"),
+        prepaid=prepaid,
+        launch_steps=_build(LaunchSteps, {"steps": _read(root / "launch_checklist.yaml") or []}, "launch_checklist.yaml").steps,
     )

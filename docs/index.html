@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Clinic fund flows</title>
+<meta name="claude:search" content="A one-page visual report on a synthetic finance model. It follows one month of cash through three franchise clinics, shows every daily bank reconciliation as a grid, and shows a month-end close that is blocked and then passes. Readers switch between clinics and tap days. Newspaper-graphics look on a pink ground. Also: cash flow explainer, month-end close demo, portfolio project.">
+<meta name="description" content="A month of cash for three synthetic clinics: daily transfers, bank reconciliations and a controlled month-end close.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&display=swap">
+<style>
+/* VOICE work: a financial newspaper's graphics desk
+   IDEA the page is one printed feature that follows the cash, then checks it
+   PICTURE bars for each entity; what one passes on is exactly the width of the next
+   COLOUR pink ground, ink, teal for cash passed on, ochre bills, violet kept, claret only for problems
+   TYPE Libre Franklin 800 + 400
+   LAYOUT headline, figures, flow across full width; phone stacks in the same order */
+:root{color-scheme:light dark;--bg:light-dark(#ffe3dc,#1c1512);--field:light-dark(#fff3ef,#2a201c);--ink:light-dark(#1a1817,#f6e7e0);--soft:light-dark(#5c4d48,#c3aea5);--line:light-dark(#d9b5aa,#4d3c35);--pass:light-dark(#00829f,#1a9db3);--bill:light-dark(#ad6f1c,#b88032);--kept:light-dark(#5a4bb0,#8f82dd);--bad:light-dark(#990f3d,#ff7d9e);--calm:light-dark(#e6bfb3,#57443c)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Libre Franklin",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.band>*{max-width:1120px;margin-inline:auto}
+.alt{background:var(--field)}
+h1{font-size:clamp(32px,5vw,50px);font-weight:800;line-height:1.05;letter-spacing:-.02em;text-wrap:balance;margin:0 auto 14px}
+h2{font-size:clamp(23px,3vw,30px);font-weight:800;line-height:1.12;letter-spacing:-.015em;text-wrap:balance;margin:0 auto 8px}
+h3{font-size:16px;font-weight:800;margin:0}
+p{margin:0 0 12px}
+.lede,.say{max-width:1120px}
+.lede span,.say span{display:block;max-width:68ch}
+.note{font-size:14px;color:var(--soft)}
+a{color:inherit;text-decoration-color:var(--pass);text-decoration-thickness:2px;text-underline-offset:3px}
+a:focus-visible,button:focus-visible{outline:3px solid var(--pass);outline-offset:3px}
+.figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:2px solid var(--ink);margin-block:22px 26px}
+.figs div{padding:10px 12px 0 0;font-size:14px;line-height:1.35;color:var(--soft)}
+.figs b{display:block;font-size:clamp(28px,4vw,40px);line-height:1.1;font-weight:800;color:var(--ink)}
+.pick{display:flex;flex-wrap:wrap;gap:8px;margin-block:14px 18px}
+button{font:600 16px "Libre Franklin",system-ui,sans-serif;color:var(--ink);background:none;border:1.5px solid var(--ink);min-height:44px;padding:0 18px;cursor:pointer}
+button:hover{background:var(--field)}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.ent{margin-bottom:6px}
+.top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 16px;align-items:baseline}
+.top span{font-size:15px}
+.bar{display:flex;gap:2px;height:clamp(40px,6vw,58px);margin:6px 0 8px;transition:width .4s}
+.bar i{display:block;height:100%;min-width:2px;transition:width .4s}
+.key{display:flex;flex-wrap:wrap;gap:2px 22px;font-size:15px}
+.key span{white-space:nowrap}
+.key i{display:inline-block;width:12px;height:12px;margin-right:7px}
+.key b,.num{font-variant-numeric:tabular-nums}
+.drop{height:26px;margin:8px 0;background:linear-gradient(var(--pass),transparent);opacity:.28;transition:width .4s}
+.p{background:var(--pass)}.b{background:var(--bill)}.k{background:var(--kept)}
+.row{display:grid;grid-template-columns:210px minmax(0,1fr) 120px;gap:4px 14px;align-items:center;margin-bottom:7px}
+.row em{font-style:normal;font-size:14px;text-align:right;color:var(--soft)}
+.row em.bad{color:var(--bad);font-weight:600}
+.days{display:grid;grid-template-columns:repeat(31,minmax(0,1fr));gap:2px}
+.days i{display:block;height:26px;background:var(--calm)}
+.days i.x{background:var(--bad)}
+.days i.on{outline:2px solid var(--ink);outline-offset:0}
+.axis span{font-size:13px;color:var(--soft);grid-row:1}
+#tip{min-height:2.9em;margin-top:10px;font-size:15px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{text-align:left;font-size:14px;font-weight:600;color:var(--soft);border-bottom:2px solid var(--ink);padding:6px 12px 6px 0;vertical-align:bottom}
+td{border-bottom:1px solid var(--line);padding:9px 12px 9px 0;vertical-align:top}
+.num{text-align:right;white-space:nowrap}
+th:last-child,td:last-child{padding-right:0}
+.no{color:var(--bad);font-weight:800;white-space:nowrap}
+.yes{white-space:nowrap}
+.why{display:block;font-size:14px;color:var(--soft)}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin-top:18px}
+.three>div{border-top:2px solid var(--ink);padding-top:10px}
+.three p{margin:4px 0 0;font-size:15px}
+.split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px clamp(28px,5vw,64px)}
+ol{margin:8px 0 0;padding-left:1.3em}li{margin-bottom:8px}
+.go{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.go a{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border:1.5px solid var(--ink);font-weight:600;text-decoration:none}
+.go a:first-child{background:var(--ink);color:var(--bg)}
+@media(max-width:760px){.row{grid-template-columns:minmax(0,1fr) auto;margin-bottom:12px}.row .days{grid-column:1/-1;grid-row:2}.row.axis{margin-bottom:2px}.row.axis .days{grid-row:1}.row.axis>span,.row.axis>em{display:none}}
+@media(max-width:600px){.figs{grid-template-columns:repeat(2,minmax(0,1fr))}.three,.split{grid-template-columns:minmax(0,1fr)}.days{gap:1px}.key{display:grid;gap:3px}table{font-size:14px}td,th{padding-right:8px}}
+@media(max-width:380px){table{font-size:13px}td,th{padding-right:5px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+
+<header class="band">
+<h1>One month of clinic cash, from patient payment to closed books</h1>
+<p class="lede"><span>Every new franchise clinic adds two companies, two bank accounts and more balances to settle. This working model moves the cash, checks it every day, and will not close the month until every problem is cleared. All data is synthetic.</span></p>
+<div class="figs">
+<div><b>66</b>transfers, each prepared by one person and approved by another</div>
+<div><b>217</b>daily bank reconciliations across 7 accounts</div>
+<div><b>18</b>fees recalculated at month-end</div>
+<div><b>3</b>problems planted on purpose, all caught</div>
+</div>
+<h2>Where the money goes</h2>
+<p class="say"><span>March 2026, one clinic at a time. The teal part of each bar is passed on to the next company.</span></p>
+<div class="pick" role="group" aria-label="Choose a clinic"><button id="c0" aria-pressed="true">Dallas</button><button id="c1" aria-pressed="false">Austin</button><button id="c2" aria-pressed="false">Miami</button></div>
+<div id="flow" aria-live="polite"></div>
+</header>
+
+<section class="band alt">
+<h2>Every account is checked against the bank every day</h2>
+<p class="say"><span>Each square is one account on one day in March. Red means the bank and the books disagreed, and it stays red until somebody fixes it. Tap a square for details.</span></p>
+<div id="grid"></div>
+<p id="tip" role="status"></p>
+</section>
+
+<section class="band">
+<h2>The month cannot close with an open problem</h2>
+<p class="say"><span>Eleven checks run at month-end. The first attempt failed three of them. The team fixed each cause, and the second attempt passed.</span></p>
+<table><thead><tr><th>Check</th><th>First try</th><th>Second try</th></tr></thead><tbody id="checks"></tbody></table>
+</section>
+
+<section class="band alt">
+<h2>Rules the software will not let anyone skip</h2>
+<p class="say"><span>The demo tries to break each of these and is refused. There is no override.</span></p>
+<div class="three">
+<div><h3>No approving your own transfer</h3><p>The person who prepares a transfer can never be the one who approves it.</p></div>
+<div><h3>No moving cash without approval</h3><p>A transfer that nobody has approved cannot be sent.</p></div>
+<div><h3>No checking your own work</h3><p>Anyone who moved cash in an account cannot reconcile that account.</p></div>
+</div>
+</section>
+
+<section class="band">
+<h2>What each clinic owes the franchisor at month-end</h2>
+<p class="say"><span>Daily fees are estimates. At month-end they are corrected to actual collections, the reserve is adjusted, and one net amount settles on April 5.</span></p>
+<table><thead><tr><th>Clinic</th><th class="num">Fees due</th><th class="num">Reserve</th><th class="num">Net to pay</th></tr></thead><tbody id="owed"></tbody></table>
+<p class="note" style="margin-top:10px">A reserve in brackets is cash released back to the clinic. <a href="https://github.com/SempleLabs/clinic-fund-flows/blob/main/docs/sample/tx-dallas-2026-03.pdf">See the full Dallas statement (PDF)</a></p>
+</section>
+
+<section class="band alt">
+<h2>One report for leadership</h2>
+<p class="say"><span>Cash across all seven companies rose 188,178.55 in March to 1,183,178.55. Income was 178,129.67. The 10,048.88 difference is care patients have prepaid for but not yet received.</span></p>
+<table><thead><tr><th>March 2026</th><th class="num">Revenue</th><th class="num">Expenses</th><th class="num">Net income</th></tr></thead><tbody id="comb"></tbody></table>
+<p class="note" style="margin-top:10px">Charges between the companies are removed so nothing is counted twice. <a href="https://github.com/SempleLabs/clinic-fund-flows/blob/main/docs/sample/leadership-report-2026-03.pdf">See the full report (PDF)</a></p>
+</section>
+
+<section class="band"><div class="split">
+<div><h2>Adding a clinic takes one file</h2>
+<p>A new clinic is one short settings file with its companies, bank accounts and fee terms. Transfers, reconciliations, statements and close checks pick it up with no code changes. An automated test adds a fourth clinic and runs the whole month.</p>
+<p>Before opening day, a launch check confirms the terms, funding and team, sends a test transfer through every control, and writes a <a href="https://github.com/SempleLabs/clinic-fund-flows/blob/main/docs/sample/launch-checklist-tx-dallas.md">checklist for the people involved</a>.</p></div>
+<div><h2>What I would build next</h2>
+<ol><li>A live bank connection. Today the model loads bank, payment and bill files.</li><li>Budget against actual for each clinic.</li><li>Two-person approval on vendor bills, as there is for transfers.</li></ol></div>
+</div></section>
+
+<footer class="band alt">
+<h2>About this project</h2>
+<p class="say"><span>I'm Austin Semple, a finance manager at a subsidiary, where I close intercompany receivables and payables every month. I also built <a href="https://poofai.com">Poof</a>, an AI bookkeeping product. I used Claude Code to build this model.</span></p>
+<div class="go"><a href="https://github.com/SempleLabs/clinic-fund-flows">See the code on GitHub</a><a href="https://github.com/SempleLabs/clinic-fund-flows/blob/main/docs/sample/demo-output.txt">Read the full demo output</a></div>
+<p class="note" style="margin-top:18px">Companies, people, fees, reserves and loans are made up. Not legal, tax or accounting advice, and not affiliated with any real company.</p>
+</footer>
+
+<script>{
+const $=id=>document.getElementById(id);
+const f=n=>{const s=Math.abs(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});return n<0?'('+s+')':s};
+// March 2026 totals from the demo run (seed 42): net collections, practice bills, MSO fee paid, clinic-company bills, paid to franchisor
+const C=[
+ {n:'Dallas',net:414151.35,pb:145985.15,fee:251283.54,fb:176265.21,fr:30557.16,why:"The practice pays the clinic company 60% of each day's collections."},
+ {n:'Austin',net:239117.90,pb:86466.04,fee:141200.38,fb:106764.90,fr:17012.38,why:"The practice pays the clinic company 58% of each day's collections."},
+ {n:'Miami',net:272526.49,pb:97050.19,fee:0,fb:125085.70,fr:17304.63,why:'Miami pays a flat 170,000.00 once a month instead of a daily share. It arrives on April 5, so in March the clinic company runs on cash it already had.'}];
+const key=(c,t,v)=>`<span><i class="${c}"></i>${t} <b>${f(v)}</b></span>`;
+const ent=(name,right,segs,total,max)=>`<div class="ent"><div class="top"><h3>${name}</h3><span>${right}</span></div><div class="bar" style="width:${100*total/max}%">${segs.filter(s=>s[2]>0).map(s=>`<i class="${s[0]}" style="width:${100*s[2]/total}%"></i>`).join('')}</div><div class="key">${segs.filter(s=>s[2]>0).map(s=>key(...s)).join('')}</div></div>`;
+const show=i=>{
+ const c=C[i],m=c.net,out=c.fb+c.fr,own=c.fee===0,k1=c.net-c.pb-c.fee,k2=c.fee-out;
+ $('flow').innerHTML=
+  ent('Medical practice',`receives <b class="num">${f(c.net)}</b> from patients, after refunds`,[['p','To the clinic company',c.fee],['b','Its own bills',c.pb],['k','Kept',k1]],c.net,m)
+  +(own?'<div style="height:22px"></div>':`<div class="drop" style="width:${100*c.fee/m}%"></div>`)
+  +ent('Clinic company (franchise entity)',own?`spends <b class="num">${f(out)}</b> from cash on hand`:`receives <b class="num">${f(c.fee)}</b>`,[['p','To the franchisor',c.fr],['b','Rent, staff, marketing',c.fb],['k','Kept',k2]],own?out:c.fee,m)
+  +`<div class="drop" style="width:${100*c.fr/m}%"></div>`
+  +ent('Franchisor',`receives <b class="num">${f(c.fr)}</b>`,[['k',own?'Fees':'Fees and loan repayments',c.fr]],c.fr,m)
+  +`<p class="note" style="margin-top:12px">${c.why}</p>`;
+ C.forEach((_,j)=>$('c'+j).setAttribute('aria-pressed',j===i));
+};
+C.forEach((_,i)=>$('c'+i).addEventListener('click',()=>show(i)));
+show(0);
+
+const A=[['Dallas practice'],['Dallas clinic company'],['Austin practice'],['Austin clinic company',12,'The bank took a 35.00 service charge on March 12 that nobody had booked.'],['Miami practice',18,'An expense on March 18 was entered as 1,250.00, but the bank paid 1,205.00.'],['Miami clinic company'],['Franchisor']];
+const days=[...Array(31).keys()].map(d=>d+1);
+$('grid').innerHTML='<div class="row axis"><span></span><div class="days">'+[1,8,15,22,29].map(d=>`<span style="grid-column:${d}/span 3">${d}</span>`).join('')+'</div><em></em></div>'
+ +A.map((a,r)=>`<div class="row"><h3>${a[0]}</h3><div class="days" aria-hidden="true">${days.map(d=>`<i data-r="${r}" data-d="${d}"${a[1]&&d>=a[1]?' class="x"':''}></i>`).join('')}</div><em${a[1]?' class="bad"':''}>${a[1]?`open ${32-a[1]} days`:'all 31 tied'}</em></div>`).join('');
+const rest='183 of 217 checks tied. The other 34 trace back to just two mistakes: a 35.00 bank charge nobody booked, and an expense entered 45.00 too high.';
+$('tip').textContent=rest;
+let last=null;
+const pick=e=>{const t=e.target;if(!t.dataset||!t.dataset.d)return;if(last)last.classList.remove('on');last=t;t.classList.add('on');const a=A[+t.dataset.r],d=+t.dataset.d;$('tip').textContent=`${a[0]}, March ${d}: `+(a[1]&&d>=a[1]?'does not match the bank. '+a[2]:'bank and books match.')};
+$('grid').addEventListener('click',pick);
+$('grid').addEventListener('pointerover',e=>{if(e.pointerType==='mouse')pick(e)});
+$('grid').addEventListener('pointerleave',e=>{if(e.pointerType!=='mouse')return;if(last)last.classList.remove('on');last=null;$('tip').textContent=rest});
+
+const K=[['No transfer left waiting for approval','One 3,994.60 transfer was never approved. The controller reviewed and approved it.'],['Bank reconciliations tied at month-end','Two items were open. The bank charge was booked and the mistyped expense corrected.'],['Everything due has been settled','Twelve fee amounts were late because of that same unapproved transfer. They cleared with it.'],['Every ledger balances'],['Both sides of every intercompany balance agree'],['Every transfer approved by a second person'],['Every account reconciled daily by an independent person'],['Every fee matches the agreement terms'],['Reserves at the required level'],['Loan balances match their schedules'],['Prepaid care not yet delivered is held back from revenue']];
+$('checks').innerHTML=K.map(k=>`<tr><td>${k[1]?`<b>${k[0]}</b><span class="why">${k[1]}</span>`:k[0]}</td><td class="${k[1]?'no':'yes'}">${k[1]?'✕ Fail':'✓ Pass'}</td><td class="yes">✓ Pass</td></tr>`).join('');
+$('owed').innerHTML=[['Dallas',6954.64,2707.57],['Austin',4671.46,-1044.10],['Miami',5716.17,-1373.68]].map(o=>`<tr><td>${o[0]}</td><td class="num">${f(o[1])}</td><td class="num">${f(o[2])}</td><td class="num"><b>${f(o[1]+o[2])}</b></td></tr>`).join('');
+$('comb').innerHTML=[['Practices',915746.86,886680.57],['Clinic companies',557179.19,484582.30],['Franchisor',76466.49,0],['Charges between them',-633645.68,-633645.68],['<b>Combined</b>',915746.86,737617.19]].map(o=>`<tr><td>${o[0]}</td><td class="num">${f(o[1])}</td><td class="num">${f(o[2])}</td><td class="num"><b>${f(o[1]-o[2])}</b></td></tr>`).join('');
+}</script>
+</body></html>

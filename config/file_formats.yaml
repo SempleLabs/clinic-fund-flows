@@ -1,0 +1,15 @@
+# How each outside file names its columns. A different bank or processor means editing this file, not the code.
+# Amounts: one signed or unsigned "amount" column, or a "debit" and a "credit" column (money out, money in).
+bank:
+  file: bank.csv
+  date_format: "%m/%d/%Y"
+  columns: {account: Account, date: Posted Date, description: Description, debit: Debit, credit: Credit, ref: Reference}
+payments:
+  file: payments.csv
+  date_format: "%Y-%m-%d"
+  columns: {clinic: Location, date: Settlement Date, type: Type, amount: Amount, ref: Settlement ID}
+  types: {Card: settlement_card, ACH: settlement_ach, Refund: refund}
+bills:
+  file: bills.csv
+  date_format: "%Y-%m-%d"
+  columns: {entity: Company, date: Paid Date, account: GL Account, amount: Amount, ref: Bill No}

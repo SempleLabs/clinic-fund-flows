@@ -43,3 +43,11 @@ class CloseBlockedError(ControlError):
     def __init__(self, failed):
         self.failed = failed
         super().__init__("close blocked by " + ", ".join(f"{c.id} ({c.name})" for c in failed))
+
+
+class OutOfBalanceError(ControlError):
+    """A report does not balance, or intercompany amounts do not eliminate."""
+
+
+class ImportFileError(ControlError):
+    """A bank or payment file has a problem, so nothing in it is loaded."""
