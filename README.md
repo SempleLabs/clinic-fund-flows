@@ -1,8 +1,34 @@
 # clinic-fund-flows
 
-A small, runnable model of how money moves through a network of franchise medical clinics, and of the controls that keep it right. Each clinic has three parties: a physician-owned practice, a franchise entity that runs the non-clinical side, and a franchisor. The model runs a full month of daily cash, reconciles every bank account every day, settles what the parties owe each other, prepares the franchisee statements, and closes the month only when ten checks pass.
+Every new franchise clinic adds two legal entities, two bank accounts, and another set of balances owed between the medical practice, the franchise entity and the franchisor. This repo is a small, runnable model of a daily cash process and month-end close built so that the finance work does not grow at the same rate.
 
 I'm a controller who has run close, cash and intercompany for a multi-entity business and built an AI bookkeeping product. This repo is how I worked through MSO and practice-entity fund flows from first principles, written as code so the logic can be checked. All data is synthetic.
+
+## What it does
+
+In one simulated month for three clinics, the system prepares 66 transfers, runs 217 daily bank reconciliations and recomputes 18 fees. What is left for people is approving transfers and clearing three problems planted on purpose. The month cannot close until they are cleared:
+
+```
+Close 2026-03, attempt 1
+  C04  No open transfer requests    FAIL    1 pending: tx-austin-fe to franchisor, 2026-03-27
+  C06  Bank recs tied               FAIL    2 open: ba-fl-miami-pc amount_mismatch 45.00, ba-tx-austin-fe bank_only (35.00)
+  C10  Settlements on schedule      FAIL    12 accruals past due: tx-austin brand_fund, tx-austin royalty
+  CLOSE BLOCKED: 3 of 10 checks failed
+
+Close 2026-03, attempt 2
+  C01-C10  PASS    10 of 10
+  PERIOD 2026-03 CLOSED
+```
+
+That is an excerpt; the [full output](#sample-output) is below. Each clinic also gets a monthly statement ([sample PDF](docs/sample/tx-dallas-2026-03.pdf)).
+
+| If you want to see | Look at |
+|---|---|
+| The daily cash process between practice, franchise entity and franchisor | [How the money moves](#how-the-money-moves) |
+| Dual approval, and reconciliation by someone who did not move the cash | [Controls](#controls-and-how-they-are-enforced) |
+| A new clinic added with one file | [Adding a clinic](#adding-a-clinic) |
+| True-ups, reserves, loans, franchisee statements and the close | [Month-end](#month-end) |
+| A close that gets blocked, fixed and passed | [Sample output](#sample-output) |
 
 ## Run it
 
@@ -67,6 +93,9 @@ A control that fails raises an error and nothing posts. There is no override fla
 
 Copy one YAML file and change the ids and terms. A new state is one block in [config/state_fees.yaml](config/state_fees.yaml). No code changes, and the daily sweeps, reconciliations, statement and close checks all pick the clinic up. `test_a_new_clinic_is_one_yaml_file` does exactly this and runs the whole demo with four clinics.
 
+<details>
+<summary>The whole file for one clinic</summary>
+
 ```yaml
 clinic_id: tx-dallas
 name: Example Dallas (synthetic)
@@ -89,6 +118,8 @@ reserve: {pct_of_net_collections: "0.05", opening_balance: "18000.00"}
 loans:
   - {id: tx-dallas-startup, kind: startup_loan, principal: "150000.00", annual_rate: "0.08", term_months: 36, first_payment: 2026-01-31}
 ```
+
+</details>
 
 ## Month-end
 
@@ -114,6 +145,9 @@ loans:
 ## Sample output
 
 The demo plants three problems on purpose: a bank charge nobody booked, an expense keyed as 1,250.00 that the bank paid as 1,205.00, and a transfer nobody approved. The first close attempt is blocked, the team fixes each one, and the second attempt passes.
+
+<details>
+<summary>Full demo output</summary>
 
 ```
 $ make demo
@@ -150,19 +184,33 @@ $ make demo
                   AI narrative skipped (set ANTHROPIC_API_KEY and CLINIC_FF_MODEL to enable)
 ```
 
+</details>
+
 Every step is also its own command. Run `python -m clinic_fund_flows --help` to list them.
 
 ## Optional AI step
 
 With `pip install -e ".[ai]"` and both `ANTHROPIC_API_KEY` and `CLINIC_FF_MODEL` set, the demo asks Claude to draft a short note on what is blocking the close. It sees only the failed checks and open exceptions, and its reply is saved as a labelled draft for review. It never produces a number the model uses. Without those settings the step is skipped.
 
+## What I would build next
+
+1. **Month-end leadership report:** cash by entity, an income statement and balance sheet for each, and a combined view with intercompany eliminated.
+2. **Clinic launch checklist:** entities, bank accounts, approvers, agreement terms and a first-day test transfer, so every opening follows the same steps.
+3. **Deferred revenue:** prepaid packages and memberships recognized as care is delivered.
+4. **Real inputs:** bank and payment-processor files in place of the generator.
+
 ## Assumptions and disclaimer
 
 - All data is synthetic. Fee percentages, fee direction, reserve and loan terms, and state fees are illustrative and configurable. Real terms come from the governing agreements and applicable state rules.
 - Not legal, tax or accounting advice. Not affiliated with or endorsed by any real company.
 - Simplifications: one bank account per entity, same-day settlement, transfers on weekends and bank holidays, merchant fees as a simple percentage, and no unsettled balances brought forward from February.
+- Revenue is booked when cash settles. Real books would defer prepaid packages and memberships and recognize them as care is delivered.
+- Not covered: accounts payable and receivable, tax, and the items under [What I would build next](#what-i-would-build-next).
 
 ## Layout and tests
+
+<details>
+<summary>Where things are</summary>
 
 ```
 config/                  agreement terms, people, chart of accounts; one file per clinic
@@ -178,6 +226,8 @@ src/clinic_fund_flows/
   ledger.py  db.py       double-entry ledger on SQLite
 tests/                   make test
 ```
+
+</details>
 
 Dependencies are kept to three: `pydantic` validates the config, `PyYAML` reads it, and `fpdf2` writes the PDFs.
 
